@@ -45,6 +45,7 @@ td,th{border-bottom:1px solid #0e2c30;padding:3px 6px;text-align:right}
 th{color:var(--mu);font-weight:400;position:sticky;top:0;background:var(--panel)}
 .sw{display:inline-block;width:10px;height:10px;margin-right:4px}
 .note{color:var(--mu);font-size:11px;margin:6px 0}
+input[type=number]{background:#040b0e;border:1px solid #24707a;border-radius:8px;min-height:36px;padding:4px 8px}
 #msg{color:#ffd27a;margin-bottom:8px;white-space:pre-wrap}
 .file{display:flex;align-items:center;justify-content:center;cursor:pointer}
 .file input{display:none}
@@ -113,6 +114,20 @@ body.fx .hud{animation:glow 2.6s ease-in-out infinite}
   <div id="cellInfo" class="note">No cell selected.</div>
  </div></details>
 
+ <details open><summary>Distance and size (estimates)</summary><div>
+  <div class="row"><label class="note">Camera height (m)<input id="camH" type="number" value="1.3" min="0.1" max="10" step="0.05" style="width:100%"></label>
+  <label class="note">Lens view angle (°)<input id="fov" type="number" value="65" min="30" max="120" step="1" style="width:100%"></label></div>
+  <div class="row"><button data-m="floor">DISTANCE</button><button data-m="span">LENGTH</button><button data-m="tall">HEIGHT</button></div>
+  <div class="note" id="mResult">Pick a tool, then tap the picture.</div>
+  <div class="note" id="tiltInfo">Tilt sensor: waiting.</div>
+  <details><summary>Calibrate (improves accuracy)</summary><div>
+   <div class="row"><label class="note">Object width (cm)<input id="calW" type="number" value="21" style="width:100%"></label>
+   <label class="note">Its distance (cm)<input id="calD" type="number" value="50" style="width:100%"></label></div>
+   <div class="row"><button data-m="cal">CALIBRATE: TAP BOTH SIDES</button></div>
+  </div></details>
+  <p class="note">DISTANCE: tap where something touches the floor. LENGTH: tap two points on the floor. HEIGHT: tap the base, then the top. All three need a flat, level floor and a correct camera height. They are estimates, not a ruler.</p>
+ </div></details>
+
  <details><summary>AI modules (optional)</summary><div>
   <div class="row"><button id="bObj">LOAD OBJECT AI</button><button id="bDepth">LOAD DEPTH AI</button></div>
   <label><input id="showObj" type="checkbox" checked> Show object boundaries</label>
@@ -150,7 +165,7 @@ const work=mk(2,2),wctx=work.getContext('2d',{willReadFrequently:true});
 const tmp=mk(2,2),tctx=tmp.getContext('2d');
 const MODES=['normal','grid','pixel','gray','edges','depth','3d'];
 const S={mode:'grid',cols:24,res:480,thr:80,stream:null,still:null,live:false,A:null,
-  objects:[],depth:null,sel:null,frameId:0,timer:0,objModel:null,depthModel:null,lastObj:0,objBusy:false,fps:0,lastT:0,tracks:[],prev:null,lastFull:0,keep:null,depthBusy:false};
+  objects:[],depth:null,sel:null,frameId:0,timer:0,objModel:null,depthModel:null,lastObj:0,objBusy:false,fps:0,lastT:0,pose:null,tracks:[],prev:null,lastFull:0,keep:null,depthBusy:false};
 const LIN=Float32Array.from({length:256},(_,i)=>{const v=i/255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)});
 const toSRGB=v=>255*(v<=.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-.055);
 function toLab(r,g,b){ /* linear RGB to CIELAB, D65 */
@@ -215,7 +230,7 @@ function grab(src,sw,sh,max){
   return c;
 }
 function resetResults(){
-  S.frameId++;S.objects=[];S.tracks=[];S.depth=null;S.sel=null;S.prev=null;S.lastFull=0;S.keep=null;
+  S.frameId++;S.pose=null;M.pts=[];M.result='';S.objects=[];S.tracks=[];S.depth=null;S.sel=null;S.prev=null;S.lastFull=0;S.keep=null;
   $('objList').innerHTML='';$('cellInfo').textContent='No cell selected.';
 }
 function setStill(canvas){
@@ -224,9 +239,10 @@ function setStill(canvas){
 function capture(){
   if(!S.stream||!video.videoWidth)return false;
   /* keep the live AI results: they belong to almost the same view */
-  const o=S.objects,d=S.depth,live=S.live;
+  const o=S.objects,d=S.depth,live=S.live,p=pose();
   setStill(grab(video,video.videoWidth,video.videoHeight,1280));
   if(live){S.objects=o;S.depth=d}
+  S.pose=p;
   refresh(true);return true;
 }
 function resumeLive(){
@@ -577,7 +593,7 @@ function render(){
   if($('showObj').checked){
     x.lineWidth=3;x.font='18px monospace';
     for(const o of S.objects){
-      const bx=o.box[0]*W,by=o.box[1]*H,bw=o.box[2]*W,bh=o.box[3]*H,t=o.label+' '+Math.round(o.score*100)+'%';
+      const bx=o.box[0]*W,by=o.box[1]*H,bw=o.box[2]*W,bh=o.box[3]*H,q=measureObject(o),t=o.label+' '+Math.round(o.score*100)+'%'+(q?' ~'+fmt(q.distance):'');
       x.strokeStyle=colorFor(o.label);x.strokeRect(bx,by,bw,bh);
       x.fillStyle=colorFor(o.label);x.fillRect(bx,Math.max(0,by-22),x.measureText(t).width+8,22);
       x.fillStyle='#000';x.fillText(t,bx+4,Math.max(0,by-22)+17);
@@ -586,6 +602,12 @@ function render(){
   if(S.sel){
     const c=A.cells[S.sel.row*A.cols+S.sel.col];
     if(c){x.strokeStyle='#fff';x.lineWidth=3;x.strokeRect(c.x*k,c.y*k,c.width*k,c.height*k);cellInfo(c)}
+  }
+  if(M.pts.length){
+    x.strokeStyle=x.fillStyle='#ffd27a';x.lineWidth=3;x.font='24px monospace';
+    M.pts.forEach(p=>{x.beginPath();x.arc(p.x*W,p.y*H,10,0,7);x.stroke()});
+    if(M.pts.length===2){x.beginPath();x.moveTo(M.pts[0].x*W,M.pts[0].y*H);x.lineTo(M.pts[1].x*W,M.pts[1].y*H);x.stroke()}
+    if(M.result){const p=M.pts[M.pts.length-1];x.fillText('~'+fmt(M.result),Math.min(W-130,p.x*W+14),Math.max(26,p.y*H-12))}
   }
   $('tag').textContent=tag;
 }
@@ -694,6 +716,8 @@ function listObjects(){
       let s=0;for(const fx of [.35,.5,.65])for(const fy of [.35,.5,.65])s+=depthAt(S.depth,o.box[0]+o.box[2]*fx,o.box[1]+o.box[3]*fy);
       extra=' · relative depth ~'+(s/9).toFixed(2);
     }
+    const q=measureObject(o);
+    if(q)extra+='<br><span class="note">about '+fmt(q.distance)+' away, '+fmt(q.width)+' wide × '+fmt(q.height)+' tall ('+q.method+')</span>';
     return'<div><span class="sw" style="background:'+colorFor(o.label)+'"></span>'+esc(o.label)+' '+Math.round(o.score*100)+'%'+
       (S.A?' · box ~'+Math.round(o.box[2]*S.A.w)+'×'+Math.round(o.box[3]*S.A.h)+' px':'')+extra+'</div>';
   }).join(''):'<div class="note">No known objects detected.</div>';
@@ -738,6 +762,109 @@ async function runDepth(){
   finally{S.depthBusy=false}
 }
 
+/* ---------- distance and size: pinhole camera + floor-plane trigonometry ---------- */
+let tiltUp=null; /* unit vector pointing to the sky, in phone coordinates */
+window.addEventListener('deviceorientation',e=>{
+  if(e.beta===null||e.gamma===null)return;
+  const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180;
+  const u=[-Math.cos(b)*Math.sin(g),Math.sin(b),Math.cos(b)*Math.cos(g)];
+  tiltUp=tiltUp?tiltUp.map((v,i)=>v+.25*(u[i]-v)):u; /* smooth hand shake */
+  const l=Math.hypot(...tiltUp);tiltUp=tiltUp.map(v=>v/l);
+  $('tiltInfo').textContent='Tilt sensor: camera points '+Math.round(Math.asin(Math.max(-1,Math.min(1,tiltUp[2])))*180/Math.PI)+'° below level.';
+});
+const screenAngle=()=>(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+const pose=()=>tiltUp?{up:tiltUp.slice(),angle:(screenAngle()+360)%360}:null;
+const currentPose=()=>S.still?S.pose:pose();
+const vdot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+/* focal length in analysis pixels */
+const focal=()=>Math.max(S.A.w,S.A.h)/2/Math.tan((+$('fov').value||65)*Math.PI/360);
+/* direction of the ray through a picture point (fx,fy in 0..1) */
+function rayAt(fx,fy,P){
+  const f=focal(),a=(fx-.5)*S.A.w/f,b=(.5-fy)*S.A.h/f;
+  const axes={0:[[1,0,0],[0,1,0]],90:[[0,-1,0],[1,0,0]],180:[[-1,0,0],[0,-1,0]],270:[[0,1,0],[-1,0,0]]}[P.angle]||[[1,0,0],[0,1,0]];
+  const r=[0,1,2].map(i=>a*axes[0][i]+b*axes[1][i]-(i===2?1:0)),l=Math.hypot(...r);
+  return r.map(v=>v/l);
+}
+/* where that ray meets the floor; dip = extra angle error in radians */
+function floorPoint(fx,fy,P,h,dip){
+  const r=rayAt(fx,fy,P),a=Math.asin(Math.max(-1,Math.min(1,-vdot(r,P.up))))+(dip||0);
+  if(a<.035)return null; /* at or above the horizon */
+  const flat=r.map((v,i)=>v-vdot(r,P.up)*P.up[i]),l=Math.hypot(...flat)||1,d=h/Math.tan(a);
+  return{ground:d,line:Math.hypot(d,h),pos:flat.map((v,i)=>v/l*d-P.up[i]*h)};
+}
+/* height above a floor point, from the ray to the top (closest approach of two lines) */
+function heightAbove(base,top,P,h,dip){
+  const B=floorPoint(base.x,base.y,P,h,dip);if(!B)return null;
+  const r=rayAt(top.x,top.y,P),u=P.up,k=vdot(r,u),den=1-k*k;
+  if(den<.01)return null;
+  const s=(k*vdot(r,B.pos)-vdot(u,B.pos))/den;
+  return s>0?{height:s,ground:B.ground}:null;
+}
+const fmt=m=>m<1?Math.round(m*100)+' cm':m.toFixed(2)+' m';
+/* value with the spread caused by about 2 degrees of tilt error */
+function spread(fn){
+  const v=fn(0);if(v===null)return null;
+  const e=[fn(.035),fn(-.035)].filter(x=>x!==null);
+  return{value:v,text:fmt(v)+(e.length===2?' (likely '+fmt(Math.min(v,...e))+' to '+fmt(Math.max(v,...e))+')':' (very uncertain)')};
+}
+/* typical real sizes in metres, used only when the floor method cannot be used */
+const SIZES={person:['h',1.65],bottle:['h',.24],cup:['h',.1],chair:['h',.9],laptop:['w',.34],'cell phone':['h',.15],book:['h',.22],keyboard:['w',.42],mouse:['h',.11],
+  tv:['w',.9],car:['h',1.5],motorcycle:['h',1.1],bicycle:['h',1],dog:['h',.55],cat:['h',.3],'dining table':['h',.75],couch:['w',1.8],bed:['w',1.5],refrigerator:['h',1.7],backpack:['h',.45],clock:['w',.3],'sports ball':['w',.22]};
+function measureObject(o){
+  if(!S.A)return null;
+  const [x,y,w,h]=o.box,pw=w*S.A.w,ph=h*S.A.h,f=focal(),P=currentPose(),camH=+$('camH').value;
+  const onEdge=x<.01||y<.01||x+w>.99||y+h>.99;
+  if(P&&camH>0&&y+h<.98){
+    const F=floorPoint(x+w/2,y+h,P,camH);
+    if(F&&F.ground<30){
+      /* depth along the camera axis */
+      const Z=Math.max(.05,F.line*-rayAt(x+w/2,y+h,P)[2]);
+      return{distance:F.line,width:Z*pw/f,height:Z*ph/f,method:'floor geometry (assumes it stands on the floor)'+(onEdge?', partly outside the picture':'')};
+    }
+  }
+  const k=SIZES[o.label];
+  if(!k||onEdge)return null;
+  const Z=f*k[1]/(k[0]==='h'?ph:pw);
+  return{distance:Z,width:Z*pw/f,height:Z*ph/f,method:'rough, assumes a typical '+o.label+' '+(k[0]==='h'?'height':'width')+' of '+fmt(k[1])};
+}
+const M={tool:null,pts:[],result:''};
+function setTool(t){
+  M.tool=M.tool===t?null:t;M.pts=[];M.result='';
+  document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===M.tool));
+  $('mResult').textContent=M.tool?({floor:'Tap where the thing touches the floor.',span:'Tap the first floor point.',tall:'Tap the base (on the floor).',cal:'Tap the left side of the known object.'}[M.tool]):'Pick a tool, then tap the picture.';
+  if(S.A)render();
+}
+function measureTap(fx,fy){
+  if(S.live&&!capture())return;
+  const need=M.tool==='floor'?1:2;
+  if(M.pts.length>=need)M.pts=[];
+  M.pts.push({x:fx,y:fy});M.result='';
+  const out=t=>{$('mResult').textContent=t};
+  if(M.pts.length<need){out(M.tool==='tall'?'Now tap the top.':'Now tap the second point.');render();return}
+  const [a,b]=M.pts,P=S.pose,h=+$('camH').value;
+  if(M.tool==='cal'){
+    const px=Math.hypot((b.x-a.x)*S.A.w,(b.y-a.y)*S.A.h),W=+$('calW').value,D=+$('calD').value;
+    const deg=2*Math.atan(Math.max(S.A.w,S.A.h)/2/(px*D/W))*180/Math.PI;
+    if(W>0&&D>0&&deg>=30&&deg<=120){$('fov').value=deg.toFixed(1);try{localStorage.setItem('rs-fov',$('fov').value)}catch(e){}out('Calibrated: lens view angle '+deg.toFixed(1)+'°.')}
+    else out('Calibration failed. Check the numbers and tap the two sides again.');
+  }else if(!P)out('No tilt data for this picture. Use the live camera on a phone with a motion sensor.');
+  else if(!(h>0))out('Enter the camera height first.');
+  else{
+    let r=null;
+    if(M.tool==='floor'){
+      r=spread(e=>{const F=floorPoint(a.x,a.y,P,h,e);return F?F.ground:null});
+      if(r)M.result=r.value;
+    }else if(M.tool==='span'){
+      r=spread(e=>{const A=floorPoint(a.x,a.y,P,h,e),B=floorPoint(b.x,b.y,P,h,e);return A&&B?Math.hypot(...A.pos.map((v,i)=>v-B.pos[i])):null});
+    }else{
+      r=spread(e=>{const q=heightAbove(a,b,P,h,e);return q?q.height:null});
+    }
+    if(r)M.result=r.value;
+    out(r?({floor:'Floor distance: ',span:'Length: ',tall:'Height: '})[M.tool]+r.text:'That point is at or above the horizon. Tilt the phone down and tap on the floor.');
+  }
+  render();
+}
+
 /* ---------- export, import, storage ---------- */
 function buildData(withImage){
   const D=currentDepth(),A=S.A,r=v=>+v.toFixed(3);
@@ -753,6 +880,7 @@ function buildData(withImage){
     shapes:A.shapes.map(s=>{const o=Object.assign({},s);delete o.polygon;o.outline=s.polygon;return o}),
     patterns:A.patterns,
     objects:S.objects.map(o=>({label:o.label,confidence:r(o.score),boxNormalized:o.box.map(r)})),
+    distanceEstimates:{cameraHeightM:+$('camH').value,lensViewAngleDeg:+$('fov').value,pose:S.pose,objects:S.objects.map(o=>Object.assign({label:o.label},measureObject(o)||{method:'not available'}))},
     image:withImage?S.still.toDataURL('image/jpeg',.88):undefined
   };
 }
@@ -778,7 +906,7 @@ async function restore(rec){
   setStill(grab(im,im.width,im.height,1280));
   S.objects=(rec.objects||[]).filter(o=>Array.isArray(o.box)&&o.box.length===4)
     .map(o=>({label:String(o.label),score:+o.score||0,box:o.box.map(Number)}));
-  S.depth=rec.depth||null;
+  S.depth=rec.depth||null;S.pose=rec.pose||null;
   refresh(true);listObjects();
 }
 async function importJSON(file){
@@ -793,7 +921,7 @@ async function importJSON(file){
       image=c.toDataURL();
       msg('This file has no image, so a mosaic was rebuilt from the cell colors. Edges and shapes are recalculated from the mosaic.');
     }
-    await restore({image,settings:j.settings,objects:(j.objects||[]).map(o=>({label:o.label,score:o.confidence,box:o.boxNormalized}))});
+    await restore({image,settings:j.settings,pose:j.distanceEstimates&&j.distanceEstimates.pose,objects:(j.objects||[]).map(o=>({label:o.label,score:o.confidence,box:o.boxNormalized}))});
   }catch(e){msg('Import failed: '+e.message)}
 }
 let dbp=null;const memory=new Map();
@@ -816,7 +944,7 @@ async function saveScan(){
   if(S.live)capture();
   if(!S.still)return;
   const rec={id:Date.now(),image:S.still.toDataURL('image/jpeg',.88),thumb:grab(S.still,S.still.width,S.still.height,96).toDataURL('image/jpeg',.7),
-    settings:{gridColumns:S.cols,resolution:S.res,edgeThreshold:S.thr},objects:S.objects,depth:S.depth};
+    settings:{gridColumns:S.cols,resolution:S.res,edgeThreshold:S.thr},objects:S.objects,depth:S.depth,pose:S.pose};
   try{await store('readwrite',s=>s.put(rec));msg('Scan saved on this device.')}
   catch(e){memory.set(rec.id,rec);msg('Permanent storage unavailable ('+(e&&e.message)+'). Kept only until the page closes; use EXPORT JSON.')}
   listSaved();
@@ -1024,10 +1152,16 @@ $('fJson').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importJ
 view.addEventListener('click',e=>{
   const A=S.A;if(!A)return;
   const r=view.getBoundingClientRect();
+  if(M.tool){measureTap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);return}
   const col=Math.min(A.cols-1,Math.floor((e.clientX-r.left)/r.width*A.cols)),row=Math.min(A.rows-1,Math.floor((e.clientY-r.top)/r.height*A.rows));
   S.sel={col:Math.max(0,col),row:Math.max(0,row)};render();
 });
 window.addEventListener('pagehide',()=>{if(S.stream)stopCamera()});
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
+  if(S.mode==='3d')$('modes').children[0].click();
+  setTool(b.dataset.m);
+});
+try{const v=+localStorage.getItem('rs-fov');if(v>=30&&v<=120)$('fov').value=v}catch(e){}
 readSliders();buttons();listSaved();
 </script>
 </body>
