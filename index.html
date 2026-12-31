@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Reality Scanner</title>
+<style>
+:root{--c:#3fe0e8;--dim:#1b5c63;--bg:#000;--panel:#050b0d;--tx:#cfe9ec;--mu:#6f9499}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 ui-monospace,Consolas,monospace}
+button,select,input{font:inherit;color:var(--tx)}
+button,select,.file{background:var(--panel);border:1px solid var(--dim);border-radius:6px;min-height:40px;padding:6px 10px}
+button:active{background:#0d2a2e}
+button.on{border-color:var(--c);color:var(--c);box-shadow:inset 0 0 8px #3fe0e833}
+button:disabled{opacity:.35}
+header{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid var(--dim)}
+h1{margin:0;font-size:14px;letter-spacing:3px;color:var(--c);font-weight:400}
+#busy{display:flex;gap:6px;align-items:center;color:var(--mu);font-size:11px}
+#dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--dim)}
+.working #dot{border-color:var(--c);border-top-color:transparent;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+main{display:flex;flex-direction:column}
+#stage{position:relative;height:56vh;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000}
+#view{max-width:100%;max-height:100%;touch-action:manipulation}
+video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#hint{position:absolute;padding:20px;text-align:center;color:var(--mu)}
+#tag{position:absolute;left:6px;bottom:6px;right:6px;font-size:11px;color:var(--c);text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
+#side{padding:8px 10px 30px}
+.row{display:flex;gap:6px;margin-bottom:8px}
+.row>*{flex:1;min-width:0}
+#modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+label.sl{display:block;margin-bottom:6px;color:var(--mu)}
+label.sl b{color:var(--c);font-weight:400}
+input[type=range]{width:100%;accent-color:var(--c);min-height:28px}
+input[type=checkbox]{accent-color:var(--c)}
+details{border:1px solid var(--dim);border-radius:6px;margin-bottom:8px;background:var(--panel)}
+summary{padding:9px 10px;color:var(--c);cursor:pointer}
+details>div{padding:0 10px 10px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+.stats span{color:var(--mu)}
+.scroll{overflow:auto;max-height:240px}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:11px}
+td,th{border-bottom:1px solid #0e2c30;padding:3px 6px;text-align:right}
+th{color:var(--mu);font-weight:400;position:sticky;top:0;background:var(--panel)}
+.sw{display:inline-block;width:10px;height:10px;margin-right:4px}
+.note{color:var(--mu);font-size:11px;margin:6px 0}
+#msg{color:#ffd27a;margin-bottom:8px;white-space:pre-wrap}
+.file{display:flex;align-items:center;justify-content:center;cursor:pointer}
+.file input{display:none}
+.item{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.item img{width:48px;height:48px;object-fit:cover;border:1px solid var(--dim)}
+.item div{flex:1;min-width:0;font-size:11px}
+@media (orientation:landscape){
+ header{padding:3px 10px}
+ main{flex-direction:row;height:calc(100vh - 36px);height:calc(100dvh - 36px)}
+ #stage{flex:1;height:100%;min-width:0}
+ #side{width:320px;max-width:46vw;overflow:auto;border-left:1px solid var(--dim)}
+}
+</style>
+</head>
+<body>
+<header><h1>REALITY SCANNER</h1><div id="busy"><div id="dot"></div><span id="busyText">IDLE</span></div></header>
+<main>
+<section id="stage">
+ <canvas id="view" width="2" height="2"></canvas>
+ <video id="video" playsinline muted autoplay></video>
+ <div id="hint">Press START CAMERA, or load an image.</div>
+ <div id="tag"></div>
+</section>
+<section id="side">
+ <div class="row"><button id="bStart">START CAMERA</button><button id="bStop" disabled>STOP</button></div>
+ <div class="row"><button id="bCapture" disabled>CAPTURE</button><button id="bScan" disabled>SCAN</button><button id="bLive" disabled>LIVE</button></div>
+ <div id="msg"></div>
+ <div id="modes"></div>
+ <label class="sl">Grid columns <b id="gridVal"></b><input id="grid" type="range" min="4" max="80" value="24"></label>
+ <label class="sl">Analysis resolution (long side) <b id="resVal"></b><input id="res" type="range" min="160" max="960" step="40" value="480"></label>
+ <label class="sl">Edge threshold <b id="thrVal"></b><input id="thr" type="range" min="20" max="250" step="5" value="80"></label>
+
+ <details open><summary>Live data</summary><div>
+  <div class="stats" id="stats"></div>
+  <p class="note">Tap the picture to inspect one cell. All lengths and areas are pixels of the analysis image, not real-world units.</p>
+  <div id="cellInfo" class="note">No cell selected.</div>
+ </div></details>
+
+ <details><summary>AI modules (optional)</summary><div>
+  <div class="row"><button id="bObj">LOAD OBJECT AI</button><button id="bDepth">LOAD DEPTH AI</button></div>
+  <label><input id="showObj" type="checkbox" checked> Show object boundaries</label>
+  <div class="note" id="aiStatus">Not loaded. The scanner works without AI.</div>
+  <div id="objList"></div>
+  <p class="note">Object AI: TensorFlow.js + COCO-SSD (80 common classes, a few MB to tens of MB). Depth AI: Transformers.js + Depth Anything V2 Small, quantized (about 27 MB model plus runtime). Internet is needed for the first download. Images stay on this device.</p>
+  <p class="note">Depth is RELATIVE (nearer or farther), never metres. Without Depth AI, depth mode shows a rough heuristic that can easily be wrong.</p>
+ </div></details>
+
+ <details><summary>Shapes and patterns</summary><div id="patterns" class="note">Run a scan first.</div></details>
+
+ <details><summary>Cell table</summary><div>
+  <div class="scroll" id="table"></div>
+  <p class="note">Shows the first 200 cells. The JSON export contains all of them.</p>
+ </div></details>
+
+ <details><summary>Save, load, export</summary><div>
+  <div class="row"><button id="bSave" disabled>SAVE SCAN</button><button id="bExport" disabled>EXPORT JSON</button></div>
+  <label><input id="incImg" type="checkbox" checked> Include image in JSON</label>
+  <div class="row" style="margin-top:6px">
+   <label class="file">LOAD IMAGE<input id="fImg" type="file" accept="image/*"></label>
+   <label class="file">IMPORT JSON<input id="fJson" type="file" accept=".json,application/json"></label>
+  </div>
+  <div id="saved"></div>
+ </div></details>
+</section>
+</main>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const video=$('video'),view=$('view'),vctx=view.getContext('2d');
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const work=mk(2,2),wctx=work.getContext('2d',{willReadFrequently:true});
+const tmp=mk(2,2),tctx=tmp.getContext('2d');
+const MODES=['normal','grid','pixel','gray','edges','depth'];
+const S={mode:'grid',cols:24,res:480,thr:80,stream:null,still:null,live:false,A:null,
+  objects:[],depth:null,sel:null,frameId:0,timer:0,objModel:null,depthModel:null,lastObj:0,objBusy:false,fps:0,lastT:0};
+
+/* ---------- UI helpers ---------- */
+function msg(t){$('msg').textContent=t||''}
+let busyCount=0;
+function busy(on,text){
+  busyCount=Math.max(0,busyCount+(on?1:-1));
+  document.body.classList.toggle('working',busyCount>0);
+  $('busyText').textContent=busyCount?(text||'PROCESSING'):(S.live?'LIVE':'IDLE');
+}
+const nextPaint=()=>new Promise(r=>setTimeout(r,30));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function buttons(){
+  const cam=!!S.stream,have=!!S.still;
+  $('bStart').disabled=cam;$('bStop').disabled=!cam;
+  $('bCapture').disabled=!cam;$('bLive').disabled=!cam;
+  $('bScan').disabled=!cam&&!have;
+  $('bSave').disabled=$('bExport').disabled=!have||S.live;
+  $('bLive').classList.toggle('on',S.live);
+  $('hint').style.display=(cam||have)?'none':'';
+}
+
+/* ---------- camera ---------- */
+async function startCamera(){
+  msg('');
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    msg('Camera is unavailable here. Open this page over HTTPS or http://localhost in Chrome. You can still use LOAD IMAGE.');return;
+  }
+  busy(true,'STARTING CAMERA');$('bStart').disabled=true;
+  try{
+    S.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    video.srcObject=S.stream;
+    await video.play();
+    S.live=true;loop();
+  }catch(e){
+    const why={NotAllowedError:'Camera permission was denied. Allow it in the browser site settings, then try again.',
+      NotFoundError:'No camera was found.',NotReadableError:'The camera is busy in another app.',
+      OverconstrainedError:'The camera does not support the requested settings.',SecurityError:'The browser blocked camera access.'};
+    msg(why[e.name]||('Camera error: '+e.message));
+    stopCamera();
+  }finally{busy(false);buttons()}
+}
+function stopCamera(){
+  clearTimeout(S.timer);S.live=false;
+  if(S.stream)S.stream.getTracks().forEach(t=>t.stop());
+  S.stream=null;video.srcObject=null;
+  if(!S.still){view.width=view.height=2;S.A=null;S.objects=[];$('tag').textContent=''}
+  else refresh(true);
+  buttons();$('busyText').textContent='IDLE';
+}
+function grab(src,sw,sh,max){
+  const k=Math.min(1,max/Math.max(sw,sh));
+  const c=mk(Math.max(2,Math.round(sw*k)),Math.max(2,Math.round(sh*k)));
+  c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  return c;
+}
+function setStill(canvas){
+  S.still=canvas;S.live=false;S.frameId++;S.objects=[];S.depth=null;S.sel=null;
+  clearTimeout(S.timer);$('objList').innerHTML='';$('cellInfo').textContent='No cell selected.';
+  buttons();
+}
+function capture(){
+  if(!S.stream||!video.videoWidth)return false;
+  setStill(grab(video,video.videoWidth,video.videoHeight,1280));
+  refresh(false);return true;
+}
+function resumeLive(){
+  if(!S.stream)return;
+  S.live=true;S.still=null;S.depth=null;S.objects=[];S.sel=null;S.frameId++;
+  $('objList').innerHTML='';buttons();loop();
+}
+function loop(){
+  clearTimeout(S.timer);
+  if(!S.live||!S.stream||document.hidden)return;
+  const t0=performance.now();
+  if(video.videoWidth){
+    analyze(video,video.videoWidth,video.videoHeight,false);
+    render();updateStats();
+    const now=performance.now();
+    if(S.lastT)S.fps=S.fps*.7+.3*(1000/(now-S.lastT));
+    S.lastT=now;
+    if(S.objModel&&$('showObj').checked&&!S.objBusy&&now-S.lastObj>900)detect(video,video.videoWidth,video.videoHeight);
+  }
+  $('busyText').textContent=busyCount?$('busyText').textContent:'LIVE';
+  /* at most about 8 frames per second to save battery */
+  S.timer=setTimeout(loop,Math.max(20,125-(performance.now()-t0)));
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.live)loop();else clearTimeout(S.timer)});
+
+/* ---------- image analysis ---------- */
+function analyze(src,sw,sh,full){
+  const t0=performance.now();
+  const k=S.res/Math.max(sw,sh);
+  const w=Math.max(8,Math.round(sw*k)),h=Math.max(8,Math.round(sh*k));
+  if(work.width!==w||work.height!==h){work.width=w;work.height=h}
+  wctx.drawImage(src,0,0,w,h);
+  const img=wctx.getImageData(0,0,w,h),d=img.data,n=w*h;
+  const gray=new Float32Array(n);
+  let sr=0,sg=0,sb=0,sl=0,sl2=0;
+  for(let i=0,p=0;i<n;i++,p+=4){
+    const r=d[p],g=d[p+1],b=d[p+2],l=.2126*r+.7152*g+.0722*b;
+    gray[i]=l;sr+=r;sg+=g;sb+=b;sl+=l;sl2+=l*l;
+  }
+  const E=edgeDetect(gray,w,h,S.thr);
+  const cols=Math.min(S.cols,w),rows=Math.max(1,Math.min(h,Math.round(h/(w/cols))));
+  const cells=[];
+  for(let cy=0;cy<rows;cy++){
+    const y0=Math.floor(cy*h/rows),y1=Math.floor((cy+1)*h/rows);
+    for(let cx=0;cx<cols;cx++){
+      const x0=Math.floor(cx*w/cols),x1=Math.floor((cx+1)*w/cols);
+      let r=0,g=0,b=0,l=0,l2=0,e=0;
+      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+        const i=y*w+x,p=i*4,v=gray[i];
+        r+=d[p];g+=d[p+1];b+=d[p+2];l+=v;l2+=v*v;e+=E.edges[i];
+      }
+      const c=(x1-x0)*(y1-y0),m=l/c;
+      cells.push({col:cx,row:cy,x:x0,y:y0,width:x1-x0,height:y1-y0,
+        centerX:(x0+x1)/2,centerY:(y0+y1)/2,r:r/c,g:g/c,b:b/c,brightness:m,
+        stdDev:Math.sqrt(Math.max(0,l2/c-m*m)),pixelCount:c,framePercent:100*c/n,
+        edgePixels:e,edgeDensity:e/c});
+    }
+  }
+  const mean=sl/n;
+  const A={w,h,cols,rows,cells,img,gray,edges:E.edges,mag:E.mag,
+    global:{r:sr/n,g:sg/n,b:sb/n,brightness:mean,contrast:Math.sqrt(Math.max(0,sl2/n-mean*mean)),
+      edgeDensity:E.count/n,pixels:n},shapes:[],patterns:null,ms:0};
+  if(full){A.shapes=findShapes(E.edges,w,h);A.patterns=findPatterns(A,E)}
+  A.ms=performance.now()-t0;
+  S.A=A;
+}
+function edgeDetect(gray,w,h,thr){
+  const n=w*h,blur=new Float32Array(n),mag=new Float32Array(n),gx=new Float32Array(n),gy=new Float32Array(n),edges=new Uint8Array(n);
+  blur.set(gray);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x;
+    blur[i]=(gray[i-w-1]+2*gray[i-w]+gray[i-w+1]+2*gray[i-1]+4*gray[i]+2*gray[i+1]+gray[i+w-1]+2*gray[i+w]+gray[i+w+1])/16;
+  }
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x;
+    const a=blur[i-w-1],b=blur[i-w],c=blur[i-w+1],d=blur[i-1],f=blur[i+1],g=blur[i+w-1],k=blur[i+w],l=blur[i+w+1];
+    gx[i]=c+2*f+l-a-2*d-g;gy[i]=g+2*k+l-a-2*b-c;
+    mag[i]=Math.hypot(gx[i],gy[i]);
+  }
+  let count=0;
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x,m=mag[i];
+    if(m<thr)continue;
+    const ax=Math.abs(gx[i]),ay=Math.abs(gy[i]);
+    let o;
+    if(ay<=ax*.4142)o=1;else if(ax<=ay*.4142)o=w;else o=(gx[i]*gy[i]>0)?w+1:w-1;
+    if(m>=mag[i-o]&&m>mag[i+o]){edges[i]=1;count++}
+  }
+  return{edges,mag,gx,gy,count};
+}
+/* connected components of the edge map, then convex hull geometry */
+function findShapes(edges,w,h){
+  const n=w*h,dil=new Uint8Array(n),seen=new Uint8Array(n),stack=new Int32Array(n),out=[];
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x;
+    if(edges[i])for(let a=-w;a<=w;a+=w)for(let b=-1;b<=1;b++)dil[i+a+b]=1;
+  }
+  const minSpan=Math.max(14,Math.max(w,h)*.05);
+  for(let s=0;s<n;s++){
+    if(!dil[s]||seen[s])continue;
+    let top=0;stack[top++]=s;seen[s]=1;
+    const pts=[];let x0=w,y0=h,x1=0,y1=0;
+    while(top){
+      const i=stack[--top],x=i%w,y=(i/w)|0;
+      if(edges[i]){pts.push([x,y]);if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+      for(const j of [x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w]){
+        if(j>=0&&j<n&&dil[j]&&!seen[j]){seen[j]=1;stack[top++]=j}
+      }
+    }
+    if(pts.length<20||Math.max(x1-x0,y1-y0)<minSpan)continue;
+    const sh=classify(pts,w);
+    if(sh){sh.box={x:x0,y:y0,width:x1-x0+1,height:y1-y0+1};sh.edgePixels=pts.length;out.push(sh)}
+  }
+  return out.sort((a,b)=>b.edgePixels-a.edgePixels).slice(0,20);
+}
+function hullOf(p){
+  p=p.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const half=list=>{const r=[];for(const q of list){while(r.length>1&&cr(r[r.length-2],r[r.length-1],q)<=0)r.pop();r.push(q)}r.pop();return r};
+  return half(p).concat(half(p.slice().reverse()));
+}
+function simplify(poly,eps){
+  const pts=poly.slice();
+  /* remove the vertex that contributes the least until all matter */
+  while(pts.length>3){
+    let best=Infinity,bi=-1;
+    for(let i=0;i<pts.length;i++){
+      const a=pts[(i+pts.length-1)%pts.length],b=pts[i],c=pts[(i+1)%pts.length];
+      const len=Math.hypot(c[0]-a[0],c[1]-a[1])||1;
+      const dist=Math.abs((c[0]-a[0])*(a[1]-b[1])-(a[0]-b[0])*(c[1]-a[1]))/len;
+      if(dist<best){best=dist;bi=i}
+    }
+    if(best>eps)break;
+    pts.splice(bi,1);
+  }
+  return pts;
+}
+function classify(pts,w){
+  let mx=0,my=0;for(const p of pts){mx+=p[0];my+=p[1]}mx/=pts.length;my/=pts.length;
+  let xx=0,yy=0,xy=0;for(const p of pts){const a=p[0]-mx,b=p[1]-my;xx+=a*a;yy+=b*b;xy+=a*b}
+  const t=xx+yy,q=Math.sqrt((xx-yy)**2+4*xy*xy),major=(t+q)/2,minor=(t-q)/2;
+  const hull=hullOf(pts);
+  if(minor/(major||1)<.01)return{type:'line-like',confidence:'heuristic',polygon:hull};
+  if(hull.length<3)return null;
+  let area=0,per=0;
+  for(let i=0;i<hull.length;i++){
+    const a=hull[i],b=hull[(i+1)%hull.length];
+    area+=a[0]*b[1]-b[0]*a[1];per+=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  }
+  area=Math.abs(area)/2;
+  if(area<100)return null;
+  /* outline closure: how much of the hull has edge pixels close to it */
+  const set=new Set(pts.map(p=>p[1]*w+p[0]));
+  let hit=0,tot=0;
+  for(let i=0;i<hull.length;i++){
+    const a=hull[i],b=hull[(i+1)%hull.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]),steps=Math.ceil(len/3);
+    for(let s=0;s<steps;s++){
+      const x=Math.round(a[0]+(b[0]-a[0])*s/steps),y=Math.round(a[1]+(b[1]-a[1])*s/steps);
+      tot++;
+      search:for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(set.has((y+dy)*w+x+dx)){hit++;break search}
+    }
+  }
+  const closure=hit/(tot||1),circ=4*Math.PI*area/(per*per),poly=simplify(hull,Math.max(2,per*.02));
+  let type='irregular';
+  if(closure>.75){
+    if(poly.length===3)type='triangle-like';
+    else if(poly.length===4)type='quadrilateral-like';
+    else if(circ>.82)type=(minor/major>.7)?'circle-like':'ellipse-like';
+    else if(poly.length<=8)type='polygon-like';
+  }
+  return{type,confidence:'heuristic',closure:+closure.toFixed(2),circularity:+circ.toFixed(2),
+    hullAreaPx:Math.round(area),vertices:poly.length,polygon:poly};
+}
+function findPatterns(A,E){
+  const {w,h,img}=A,d=img.data,gray=A.gray;
+  const bins=new Array(8).fill(0);
+  for(let i=0;i<w*h;i++)if(E.edges[i]){
+    let a=Math.atan2(E.gy[i],E.gx[i])+Math.PI/2; /* edge direction */
+    a=((a%Math.PI)+Math.PI)%Math.PI;
+    bins[Math.round(a/(Math.PI/8))%8]+=E.mag[i];
+  }
+  const total=bins.reduce((a,b)=>a+b,0)||1,hist=bins.map(v=>v/total);
+  const top=hist.indexOf(Math.max(...hist));
+  /* periodicity: autocorrelation of average column and row brightness */
+  const colP=new Float32Array(w),rowP=new Float32Array(h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=gray[y*w+x];colP[x]+=v/h;rowP[y]+=v/w}
+  const period=p=>{
+    const n=p.length;let m=0;for(const v of p)m+=v/n;
+    let v0=0;for(const v of p)v0+=(v-m)**2;
+    if(v0/n<9)return null;
+    const ac=[];
+    for(let lag=0;lag<n/3;lag++){let s=0;for(let i=0;i+lag<n;i++)s+=(p[i]-m)*(p[i+lag]-m);ac.push(s/v0*n/(n-lag))}
+    let best=null;
+    for(let l=4;l<ac.length-1;l++)if(ac[l]>.35&&ac[l]>=ac[l-1]&&ac[l]>ac[l+1]&&(!best||ac[l]>best.strength))best={periodPx:l,strength:+ac[l].toFixed(2)};
+    return best;
+  };
+  /* left-right mirror correlation */
+  const m=A.global.brightness;let num=0,den=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const a=gray[y*w+x]-m,b=gray[y*w+w-1-x]-m;num+=a*b;den+=a*a}
+  const colors={};
+  for(let p=0;p<d.length;p+=16){
+    const key=(d[p]>>6)<<4|(d[p+1]>>6)<<2|(d[p+2]>>6);
+    const c=colors[key]||(colors[key]=[0,0,0,0]);
+    c[0]+=d[p];c[1]+=d[p+1];c[2]+=d[p+2];c[3]++;
+  }
+  const samples=Math.ceil(d.length/16);
+  return{
+    edgeDirectionHistogram:hist.map((v,i)=>({degrees:i*22.5,share:+v.toFixed(3)})),
+    dominantEdgeDirectionDeg:E.count?top*22.5:null,
+    texture:A.global.edgeDensity<.02?'smooth':A.global.edgeDensity<.08?'moderate':'busy',
+    horizontalRepeat:period(colP),verticalRepeat:period(rowP),
+    mirrorSymmetry:+(num/(den||1)).toFixed(2),
+    dominantColors:Object.values(colors).sort((a,b)=>b[3]-a[3]).slice(0,5)
+      .map(c=>({rgb:[0,1,2].map(i=>Math.round(c[i]/c[3])),share:+(c[3]/samples).toFixed(3)}))
+  };
+}
+
+/* ---------- depth ---------- */
+/* returns 0..1 per analysis pixel block, 1 = estimated nearer */
+function heuristicDepth(A){
+  const gw=64,gh=Math.max(8,Math.round(64*A.h/A.w)),data=new Uint8Array(gw*gh),raw=new Float32Array(gw*gh),sharp=new Float32Array(gw*gh);
+  let max=1;
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){
+    let s=0,c=0;
+    const x1=Math.max(Math.floor((x+1)*A.w/gw),Math.floor(x*A.w/gw)+1),y1=Math.max(Math.floor((y+1)*A.h/gh),Math.floor(y*A.h/gh)+1);
+    for(let j=Math.floor(y*A.h/gh);j<y1;j++)for(let i=Math.floor(x*A.w/gw);i<x1;i++){s+=A.mag[j*A.w+i];c++}
+    sharp[y*gw+x]=s/c;if(s/c>max)max=s/c;
+  }
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){
+    let s=0,c=0;
+    for(let j=Math.max(0,y-3);j<=Math.min(gh-1,y+3);j++)for(let i=Math.max(0,x-3);i<=Math.min(gw-1,x+3);i++){s+=sharp[j*gw+i];c++}
+    raw[y*gw+x]=.65*(y/(gh-1))+.35*(s/c/max);
+  }
+  for(let i=0;i<raw.length;i++)data[i]=Math.round(255*Math.min(1,raw[i]));
+  return{width:gw,height:gh,data,source:'heuristic (image position + sharpness), not a model'};
+}
+const currentDepth=()=>S.depth||heuristicDepth(S.A);
+function depthAt(D,fx,fy){
+  const x=Math.min(D.width-1,Math.max(0,Math.floor(fx*D.width))),y=Math.min(D.height-1,Math.max(0,Math.floor(fy*D.height)));
+  return D.data[y*D.width+x]/255;
+}
+function cellDepth(D,c){
+  let s=0;
+  for(const fx of [.2,.5,.8])for(const fy of [.2,.5,.8])s+=depthAt(D,(c.x+c.width*fx)/S.A.w,(c.y+c.height*fy)/S.A.h);
+  return s/9;
+}
+function colormap(t){ /* dark blue (far) to cyan to yellow (near) */
+  const st=[[8,10,45],[20,60,150],[30,190,200],[150,230,120],[255,240,90]];
+  const p=Math.min(3.999,Math.max(0,t*4)),i=p|0,f=p-i;
+  return[0,1,2].map(k=>st[i][k]+(st[i+1][k]-st[i][k])*f);
+}
+
+/* ---------- rendering ---------- */
+function render(){
+  const A=S.A;if(!A)return;
+  const src=S.still||video;
+  const long=960,k=long/Math.max(A.w,A.h),W=Math.round(A.w*k),H=Math.round(A.h*k);
+  if(view.width!==W||view.height!==H){view.width=W;view.height=H}
+  const x=vctx,mode=S.mode;
+  x.imageSmoothingEnabled=true;
+  let tag=mode.toUpperCase()+'  '+A.cols+'×'+A.rows+' cells  '+A.w+'×'+A.h+' px';
+  if(mode==='normal'||mode==='grid'){x.drawImage(src,0,0,W,H)}
+  else if(mode==='pixel'){
+    x.fillStyle='#000';x.fillRect(0,0,W,H);
+    for(const c of A.cells){
+      x.fillStyle='rgb('+(c.r|0)+','+(c.g|0)+','+(c.b|0)+')';
+      x.fillRect(Math.floor(c.x*k),Math.floor(c.y*k),Math.ceil(c.width*k),Math.ceil(c.height*k));
+      if(c.width*k>=46){
+        x.fillStyle=c.brightness>128?'#000':'#fff';x.font='11px monospace';
+        x.fillText(Math.round(c.brightness),c.x*k+4,c.y*k+13);
+      }
+    }
+  }else{
+    const out=new ImageData(A.w,A.h),o=out.data;
+    const D=mode==='depth'?currentDepth():null;
+    const lut=D?Array.from({length:256},(_,i)=>colormap(i/255)):null;
+    for(let y=0,i=0;y<A.h;y++)for(let px=0;px<A.w;px++,i++){
+      const p=i*4;
+      if(mode==='gray'){o[p]=o[p+1]=o[p+2]=A.gray[i]}
+      else if(mode==='edges'){const e=A.edges[i];o[p]=e?90:0;o[p+1]=e?245:0;o[p+2]=e?255:0}
+      else{const c=lut[Math.round(depthAt(D,(px+.5)/A.w,(y+.5)/A.h)*255)];o[p]=c[0];o[p+1]=c[1];o[p+2]=c[2]}
+      o[p+3]=255;
+    }
+    tmp.width=A.w;tmp.height=A.h;tctx.putImageData(out,0,0);
+    x.imageSmoothingEnabled=mode!=='edges';
+    x.drawImage(tmp,0,0,W,H);
+    if(D)tag+=S.depth?'  |  AI ESTIMATE, relative only':'  |  ROUGH HEURISTIC, not a measurement';
+  }
+  if(mode==='grid'){
+    x.strokeStyle='rgba(63,224,232,.45)';x.lineWidth=1;x.beginPath();
+    for(let i=1;i<A.cols;i++){const p=Math.floor(i*A.w/A.cols)*k;x.moveTo(p,0);x.lineTo(p,H)}
+    for(let i=1;i<A.rows;i++){const p=Math.floor(i*A.h/A.rows)*k;x.moveTo(0,p);x.lineTo(W,p)}
+    x.stroke();
+  }
+  if(mode==='edges'){
+    x.lineWidth=2;x.font='16px monospace';
+    A.shapes.forEach(s=>{
+      if(s.type==='irregular')return;
+      x.strokeStyle=x.fillStyle='#ffd27a';x.beginPath();
+      s.polygon.forEach((p,i)=>i?x.lineTo(p[0]*k,p[1]*k):x.moveTo(p[0]*k,p[1]*k));
+      x.closePath();x.stroke();x.fillText(s.type,s.box.x*k,Math.max(16,s.box.y*k-4));
+    });
+  }
+  if($('showObj').checked){
+    x.lineWidth=3;x.font='18px monospace';
+    for(const o of S.objects){
+      const bx=o.box[0]*W,by=o.box[1]*H,bw=o.box[2]*W,bh=o.box[3]*H,t=o.label+' '+Math.round(o.score*100)+'%';
+      x.strokeStyle=colorFor(o.label);x.strokeRect(bx,by,bw,bh);
+      x.fillStyle=colorFor(o.label);x.fillRect(bx,Math.max(0,by-22),x.measureText(t).width+8,22);
+      x.fillStyle='#000';x.fillText(t,bx+4,Math.max(0,by-22)+17);
+    }
+  }
+  if(S.sel){
+    const c=A.cells[S.sel.row*A.cols+S.sel.col];
+    if(c){x.strokeStyle='#fff';x.lineWidth=3;x.strokeRect(c.x*k,c.y*k,c.width*k,c.height*k);cellInfo(c)}
+  }
+  $('tag').textContent=tag;
+}
+function colorFor(s){let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))%360;return'hsl('+h+',90%,60%)'}
+function cellInfo(c){
+  const dv=S.mode==='depth'||S.depth?'<br>relative depth '+cellDepth(currentDepth(),c).toFixed(2)+(S.depth?' (AI estimate)':' (heuristic)'):'';
+  $('cellInfo').innerHTML='<span class="sw" style="background:rgb('+[c.r,c.g,c.b].map(Math.round)+')"></span>Cell ['+c.col+', '+c.row+'] origin ('+c.x+', '+c.y+') size '+c.width+'×'+c.height+
+    ' px<br>RGB '+[c.r,c.g,c.b].map(Math.round).join(', ')+' · brightness '+c.brightness.toFixed(1)+' · std dev '+c.stdDev.toFixed(1)+
+    '<br>pixel count '+c.pixelCount+' ('+c.framePercent.toFixed(3)+'% of frame) · edge density '+(c.edgeDensity*100).toFixed(1)+'%'+dv;
+}
+function updateStats(){
+  const A=S.A;if(!A)return;const g=A.global;
+  const rows=[['Frame',A.w+'×'+A.h],['Pixels',g.pixels],['Grid',A.cols+'×'+A.rows],['Pixels/cell','~'+Math.round(g.pixels/A.cells.length)],
+    ['Mean RGB',[g.r,g.g,g.b].map(Math.round).join(',')],['Brightness',g.brightness.toFixed(1)],['Contrast',g.contrast.toFixed(1)],
+    ['Edge density',(g.edgeDensity*100).toFixed(2)+'%'],['Process time',A.ms.toFixed(0)+' ms'],['Live FPS',S.live?S.fps.toFixed(1):'-']];
+  $('stats').innerHTML=rows.map(r=>'<div><span>'+r[0]+':</span> '+r[1]+'</div>').join('');
+}
+function showDetails(){
+  const A=S.A;if(!A)return;
+  let h='<table><tr><th>col,row</th><th>x,y</th><th>R</th><th>G</th><th>B</th><th>bright</th><th>px</th><th>edge%</th></tr>';
+  for(const c of A.cells.slice(0,200))h+='<tr><td>'+c.col+','+c.row+'</td><td>'+c.x+','+c.y+'</td><td>'+Math.round(c.r)+'</td><td>'+Math.round(c.g)+'</td><td>'+Math.round(c.b)+'</td><td>'+Math.round(c.brightness)+'</td><td>'+c.pixelCount+'</td><td>'+(c.edgeDensity*100).toFixed(1)+'</td></tr>';
+  $('table').innerHTML=h+'</table>';
+  const P=A.patterns;
+  if(!P){$('patterns').textContent='Run a scan first.';return}
+  const count={};A.shapes.forEach(s=>count[s.type]=(count[s.type]||0)+1);
+  const rep=r=>r?'every ~'+r.periodPx+' px (strength '+r.strength+')':'none detected';
+  $('patterns').innerHTML='Shape candidates (heuristic): '+(Object.entries(count).map(e=>e[1]+'× '+e[0]).join(', ')||'none')+
+    '<br>Texture: '+P.texture+'<br>Main edge direction: '+(P.dominantEdgeDirectionDeg===null?'none':P.dominantEdgeDirectionDeg+'° (0° = horizontal)')+
+    '<br>Left-right repetition: '+rep(P.horizontalRepeat)+'<br>Top-bottom repetition: '+rep(P.verticalRepeat)+
+    '<br>Mirror symmetry (-1 to 1): '+P.mirrorSymmetry+'<br>Dominant colors: '+P.dominantColors.map(c=>'<span class="sw" style="background:rgb('+c.rgb+')"></span>'+Math.round(c.share*100)+'%').join(' ');
+}
+/* analyze the frozen frame; full = shapes and patterns too */
+function refresh(full){
+  if(!S.still)return;
+  analyze(S.still,S.still.width,S.still.height,full!==false);
+  render();updateStats();showDetails();
+}
+async function scan(){
+  if(S.live||!S.still){if(!capture())return}
+  const id=S.frameId;
+  busy(true,'SCANNING');await nextPaint();
+  try{
+    refresh(true);
+    if(S.objModel)await detect(S.still,S.still.width,S.still.height);
+    if(S.depthModel&&id===S.frameId)await runDepth();
+  }catch(e){msg('Scan error: '+e.message)}
+  finally{busy(false)}
+}
+
+/* ---------- AI (optional) ---------- */
+function loadScript(url){
+  return new Promise((res,rej)=>{
+    const s=document.createElement('script');s.src=url;s.crossOrigin='anonymous';
+    s.onload=res;s.onerror=()=>{s.remove();rej(new Error('could not download '+url))};
+    document.head.appendChild(s);
+  });
+}
+async function loadObjectAI(){
+  const b=$('bObj');b.disabled=true;busy(true,'LOADING AI');$('aiStatus').textContent='Downloading object model...';
+  try{
+    if(!window.tf)await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+    if(!window.cocoSsd)await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+    await tf.ready();
+    S.objModel=await cocoSsd.load({base:'lite_mobilenet_v2'});
+    b.textContent='OBJECT AI READY';b.classList.add('on');
+    $('aiStatus').textContent='Object AI ready ('+tf.getBackend()+').';
+    if(S.still&&!S.live)await detect(S.still,S.still.width,S.still.height);
+  }catch(e){b.disabled=false;$('aiStatus').textContent='Object AI unavailable: '+e.message+'. Basic scanning still works.'}
+  finally{busy(false)}
+}
+async function detect(src,sw,sh){
+  if(S.objBusy)return;
+  S.objBusy=true;const id=S.frameId;
+  try{
+    const c=grab(src,sw,sh,640);
+    const found=await S.objModel.detect(c,15,.45);
+    if(id!==S.frameId)return;
+    S.objects=found.map(o=>({label:o.class,score:o.score,box:[o.bbox[0]/c.width,o.bbox[1]/c.height,o.bbox[2]/c.width,o.bbox[3]/c.height]}));
+    listObjects();render();
+  }catch(e){$('aiStatus').textContent='Object detection failed: '+e.message}
+  finally{S.objBusy=false;S.lastObj=performance.now()}
+}
+function listObjects(){
+  $('objList').innerHTML=S.objects.length?S.objects.map(o=>{
+    let extra='';
+    if(S.depth){
+      let s=0;for(const fx of [.35,.5,.65])for(const fy of [.35,.5,.65])s+=depthAt(S.depth,o.box[0]+o.box[2]*fx,o.box[1]+o.box[3]*fy);
+      extra=' · relative depth ~'+(s/9).toFixed(2);
+    }
+    return'<div><span class="sw" style="background:'+colorFor(o.label)+'"></span>'+esc(o.label)+' '+Math.round(o.score*100)+'%'+
+      (S.A?' · box ~'+Math.round(o.box[2]*S.A.w)+'×'+Math.round(o.box[3]*S.A.h)+' px':'')+extra+'</div>';
+  }).join(''):'<div class="note">No known objects detected.</div>';
+}
+async function loadDepthAI(){
+  const b=$('bDepth');b.disabled=true;busy(true,'LOADING DEPTH');$('aiStatus').textContent='Downloading depth model (first time can take a while)...';
+  try{
+    const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.3');
+    T.env.allowLocalModels=false;
+    const seen={};
+    S.depthModel=await T.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',{dtype:'q8',device:'wasm',
+      progress_callback:p=>{if(p.status==='progress'&&p.file){seen[p.file]=p.progress;$('aiStatus').textContent='Depth model: '+p.file.split('/').pop()+' '+Math.round(p.progress)+'%'}}});
+    b.textContent='DEPTH AI READY';b.classList.add('on');
+    $('aiStatus').textContent='Depth AI ready. It runs on captured frames (SCAN), not on live video.';
+    if(S.still&&!S.live)await runDepth();
+  }catch(e){b.disabled=false;$('aiStatus').textContent='Depth AI unavailable: '+e.message+'. Heuristic depth is still shown.'}
+  finally{busy(false)}
+}
+async function runDepth(){
+  const id=S.frameId;busy(true,'ESTIMATING DEPTH');await nextPaint();
+  try{
+    const c=grab(S.still,S.still.width,S.still.height,518);
+    const {depth}=await S.depthModel(c.toDataURL('image/jpeg',.92));
+    if(id!==S.frameId)return;
+    const n=depth.width*depth.height,data=new Uint8Array(n);
+    for(let i=0;i<n;i++)data[i]=depth.data[i*depth.channels];
+    S.depth={width:depth.width,height:depth.height,data,source:'Depth Anything V2 Small (AI estimate, relative)'};
+    render();if(S.objects.length)listObjects();
+    $('aiStatus').textContent='Depth estimated. Switch to DEPTH mode.';
+  }catch(e){$('aiStatus').textContent='Depth estimation failed: '+e.message}
+  finally{busy(false)}
+}
+
+/* ---------- export, import, storage ---------- */
+function buildData(withImage){
+  const D=currentDepth(),A=S.A,r=v=>+v.toFixed(3);
+  return{
+    app:'Reality Scanner',version:1,created:new Date().toISOString(),
+    units:'pixels of the analysis image; no real-world dimensions',
+    definitions:{brightness:'0-255, Rec.709 weights',pixelCount:'analysis pixels in the cell',framePercent:'cell share of all pixels',edgeDensity:'edge pixels / pixelCount',relativeDepth:'0 = farther, 1 = nearer, relative within this image only'},
+    settings:{gridColumns:S.cols,resolution:S.res,edgeThreshold:S.thr},
+    frame:{width:A.w,height:A.h,columns:A.cols,rows:A.rows},
+    global:Object.fromEntries(Object.entries(A.global).map(([k,v])=>[k,r(v)])),
+    depthSource:D.source,
+    cells:A.cells.map(c=>{const o={};for(const k in c)o[k]=r(c[k]);o.relativeDepth=r(cellDepth(D,c));return o}),
+    shapes:A.shapes.map(s=>{const o=Object.assign({},s);delete o.polygon;o.outline=s.polygon;return o}),
+    patterns:A.patterns,
+    objects:S.objects.map(o=>({label:o.label,confidence:r(o.score),boxNormalized:o.box.map(r)})),
+    image:withImage?S.still.toDataURL('image/jpeg',.88):undefined
+  };
+}
+function exportJSON(){
+  if(!S.still)return;
+  refresh(true);
+  const url=URL.createObjectURL(new Blob([JSON.stringify(buildData($('incImg').checked))],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='scan-'+Date.now()+'.json';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+const loadImg=url=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('image could not be read'));i.src=url});
+function setSettings(s){
+  if(!s)return;
+  for(const [id,v] of [['grid',s.gridColumns],['res',s.resolution],['thr',s.edgeThreshold]])if(Number.isFinite(v))$(id).value=v;
+  readSliders();
+}
+async function restore(rec){
+  if(S.stream)stopCamera();
+  const im=await loadImg(rec.image);
+  setSettings(rec.settings);
+  setStill(grab(im,im.width,im.height,1280));
+  S.objects=(rec.objects||[]).filter(o=>Array.isArray(o.box)&&o.box.length===4)
+    .map(o=>({label:String(o.label),score:+o.score||0,box:o.box.map(Number)}));
+  S.depth=rec.depth||null;
+  refresh(true);listObjects();
+}
+async function importJSON(file){
+  try{
+    const j=JSON.parse(await file.text());
+    if(!j||!Array.isArray(j.cells)||!j.frame)throw new Error('not a Reality Scanner file');
+    let image=j.image;
+    if(image){if(!/^data:image\//.test(image))throw new Error('unsupported image data')}
+    else{ /* rebuild a mosaic from the saved cell colors */
+      const c=mk(Math.min(1280,+j.frame.width),Math.min(1280,+j.frame.height)),x=c.getContext('2d');
+      for(const q of j.cells){x.fillStyle='rgb('+[q.r,q.g,q.b].map(v=>Math.round(+v))+')';x.fillRect(q.x,q.y,q.width,q.height)}
+      image=c.toDataURL();
+      msg('This file has no image, so a mosaic was rebuilt from the cell colors. Edges and shapes are recalculated from the mosaic.');
+    }
+    await restore({image,settings:j.settings,objects:(j.objects||[]).map(o=>({label:o.label,score:o.confidence,box:o.boxNormalized}))});
+  }catch(e){msg('Import failed: '+e.message)}
+}
+let dbp=null;const memory=new Map();
+function db(){
+  if(!dbp)dbp=new Promise((res,rej)=>{
+    const q=indexedDB.open('reality-scanner',1);
+    q.onupgradeneeded=()=>q.result.createObjectStore('scans',{keyPath:'id'});
+    q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);
+  });
+  return dbp;
+}
+async function store(mode,fn){
+  const d=await db();
+  return new Promise((res,rej)=>{
+    const t=d.transaction('scans',mode),q=fn(t.objectStore('scans'));
+    t.oncomplete=()=>res(q.result);t.onerror=t.onabort=()=>rej(t.error||new Error('storage failed'));
+  });
+}
+async function saveScan(){
+  if(!S.still)return;
+  const rec={id:Date.now(),image:S.still.toDataURL('image/jpeg',.88),thumb:grab(S.still,S.still.width,S.still.height,96).toDataURL('image/jpeg',.7),
+    settings:{gridColumns:S.cols,resolution:S.res,edgeThreshold:S.thr},objects:S.objects,depth:S.depth};
+  try{await store('readwrite',s=>s.put(rec));msg('Scan saved on this device.')}
+  catch(e){memory.set(rec.id,rec);msg('Permanent storage unavailable ('+(e&&e.message)+'). Kept only until the page closes; use EXPORT JSON.')}
+  listSaved();
+}
+async function listSaved(){
+  let all=[];
+  try{all=await store('readonly',s=>s.getAll())}catch(e){}
+  all=all.concat([...memory.values()]).sort((a,b)=>b.id-a.id);
+  const box=$('saved');box.textContent='';
+  if(!all.length){box.innerHTML='<div class="note">No saved scans.</div>';return}
+  for(const rec of all){
+    const row=document.createElement('div');row.className='item';
+    const im=new Image();im.src=rec.thumb;im.alt='';
+    const t=document.createElement('div');t.textContent=new Date(rec.id).toLocaleString();
+    const l=document.createElement('button');l.textContent='LOAD';
+    l.onclick=()=>restore(rec).catch(e=>msg('Load failed: '+e.message));
+    const x=document.createElement('button');x.textContent='✕';
+    x.onclick=async()=>{if(!confirm('Delete this scan?'))return;memory.delete(rec.id);try{await store('readwrite',s=>s.delete(rec.id))}catch(e){}listSaved()};
+    row.append(im,t,l,x);box.appendChild(row);
+  }
+}
+
+/* ---------- events ---------- */
+function readSliders(){
+  S.cols=+$('grid').value;S.res=+$('res').value;S.thr=+$('thr').value;
+  $('gridVal').textContent=S.cols;$('resVal').textContent=S.res+' px';$('thrVal').textContent=S.thr;
+}
+for(const m of MODES){
+  const b=document.createElement('button');b.textContent=(m==='depth'?'depth est.':m).toUpperCase();
+  if(m===S.mode)b.className='on';
+  b.onclick=()=>{S.mode=m;[...$('modes').children].forEach(c=>c.classList.toggle('on',c===b));render()};
+  $('modes').appendChild(b);
+}
+for(const id of ['grid','res','thr']){
+  $(id).oninput=()=>{readSliders();S.sel=null};
+  $(id).onchange=()=>{if(!S.live)refresh(true)};
+}
+$('bStart').onclick=()=>{S.still=null;S.depth=null;S.objects=[];S.sel=null;S.frameId++;$('objList').innerHTML='';startCamera()};
+$('bStop').onclick=stopCamera;
+$('bCapture').onclick=()=>{if(capture())showDetails()};
+$('bScan').onclick=scan;
+$('bLive').onclick=resumeLive;
+$('bObj').onclick=loadObjectAI;
+$('bDepth').onclick=loadDepthAI;
+$('showObj').onchange=render;
+$('bSave').onclick=saveScan;
+$('bExport').onclick=exportJSON;
+$('fImg').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const url=URL.createObjectURL(f);
+  try{
+    const im=await loadImg(url);
+    if(S.stream)stopCamera();
+    setStill(grab(im,im.width,im.height,1280));msg('');await scan();
+  }catch(err){msg(err.message)}
+  finally{URL.revokeObjectURL(url)}
+};
+$('fJson').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importJSON(f)};
+view.addEventListener('click',e=>{
+  const A=S.A;if(!A)return;
+  const r=view.getBoundingClientRect();
+  const col=Math.min(A.cols-1,Math.floor((e.clientX-r.left)/r.width*A.cols)),row=Math.min(A.rows-1,Math.floor((e.clientY-r.top)/r.height*A.rows));
+  S.sel={col:Math.max(0,col),row:Math.max(0,row)};render();
+});
+window.addEventListener('pagehide',()=>{if(S.stream)stopCamera()});
+readSliders();buttons();listSaved();
+</script>
+</body>
+</html>
