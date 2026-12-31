@@ -6,135 +6,175 @@
 <meta name="theme-color" content="#000000">
 <title>Reality Scanner</title>
 <style>
-:root{--c:#3fe0e8;--dim:#1b5c63;--bg:#000;--panel:#050b0d;--tx:#cfe9ec;--mu:#6f9499}
+:root{--c:#35e6f5;--line:#1f7f93;--tx:#e6fbff;--mu:#85aeb8}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 ui-monospace,Consolas,monospace}
-button,select,input{font:inherit;color:var(--tx)}
-button,select,.file{background:var(--panel);border:1px solid var(--dim);border-radius:6px;min-height:40px;padding:6px 10px}
-button:active{background:#0d2a2e}
-button.on{border-color:var(--c);color:var(--c);box-shadow:inset 0 0 8px #3fe0e833}
+[hidden]{display:none!important}
+html,body{margin:0;color:var(--tx);font:13px/1.45 system-ui,Roboto,sans-serif;background:#02080d}
+body{background:radial-gradient(130% 60% at 50% 0,#0b2b3a 0,#030c13 55%,#010407 100%) fixed;padding:0 8px 30px;max-width:1100px;margin:auto}
+button,select,input,.file{font:inherit;color:var(--tx);background:linear-gradient(160deg,#0b2430,#051117);border:1px solid var(--line);border-radius:12px;min-height:40px;padding:6px 10px}
+button{transition:transform .1s,box-shadow .2s}
+button:active{transform:scale(.96)}
+button.on{border-color:var(--c);color:var(--c);box-shadow:0 0 14px #35e6f566,inset 0 0 14px #35e6f52e}
 button:disabled{opacity:.35}
-header{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid var(--dim)}
-h1{margin:0;font-size:14px;letter-spacing:3px;color:var(--c);font-weight:400}
-#busy{display:flex;gap:6px;align-items:center;color:var(--mu);font-size:11px}
-#dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--dim)}
-.working #dot{border-color:var(--c);border-top-color:transparent;animation:spin 1s linear infinite}
+input[type=number]{width:100%;min-height:36px;border-radius:8px}
+input[type=range]{width:100%;accent-color:var(--c);min-height:28px;background:none;border:0;padding:0}
+input[type=checkbox]{accent-color:var(--c);min-height:0;padding:0;vertical-align:middle}
+.panel,details{border:1px solid var(--line);border-radius:14px;background:linear-gradient(170deg,#0a202bee,#04101699);box-shadow:0 0 16px #35e6f51f,inset 0 1px 0 #aef6ff22;margin-bottom:8px}
+header{display:flex;align-items:center;gap:8px;padding:8px 0}
+header svg{width:36px;height:36px;flex:none;stroke:var(--c);fill:none;stroke-width:2;filter:drop-shadow(0 0 6px var(--c))}
+h1{margin:0;font-size:16px;letter-spacing:.5px;line-height:1.1;white-space:nowrap}
+header small{display:block;color:var(--mu);font-size:10px}
+#modeBox{margin-left:auto;text-align:right;font-size:11px;color:var(--mu)}
+#mode{min-height:32px;padding:3px 6px;font-size:12px;max-width:140px}
+#busy{display:flex;gap:10px;align-items:center;padding:8px 12px}
+#dot{width:16px;height:16px;flex:none;border-radius:50%;border:2px solid var(--line);border-top-color:var(--c)}
+.working #dot{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-main{display:flex;flex-direction:column}
-#stage{position:relative;height:56vh;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000}
-#view{max-width:100%;max-height:100%;touch-action:manipulation}
-video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-#hint{position:absolute;padding:20px;text-align:center;color:var(--mu)}
-#tag{position:absolute;left:6px;bottom:6px;right:6px;font-size:11px;color:var(--c);text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
-#side{padding:8px 10px 30px}
+#prog{flex:1;min-width:0;font-size:12px}
+#track{height:6px;border-radius:6px;background:#0d303b;overflow:hidden;margin-top:4px}
+#bar{height:100%;width:0;background:linear-gradient(90deg,#0fb9d6,#7ff6ff);box-shadow:0 0 10px var(--c)}
+#pct{font-size:18px;font-weight:600;min-width:52px;text-align:right}
+#stage{position:relative;min-height:320px;display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid #2aa6b8;border-radius:16px;background:#000;box-shadow:0 0 26px #35e6f538,inset 0 0 40px #35e6f51a;margin-bottom:8px}
+#view{display:block;max-width:100%;max-height:62vh;touch-action:manipulation}
+#gl{display:none;width:100%;height:56vh;touch-action:none}
+#video{position:absolute;left:8px;bottom:26px;width:1px;height:1px;opacity:0;pointer-events:none;object-fit:cover}
+body.cam #video{width:74px;height:98px;opacity:1;border:1px solid var(--c);border-radius:10px;box-shadow:0 0 12px #000}
+#hint{position:absolute;padding:24px;text-align:center;color:var(--mu)}
+#tag{position:absolute;left:8px;bottom:5px;right:8px;font-size:10px;color:var(--c);text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
+.hud{position:absolute;width:28px;height:28px;border:3px solid var(--c);filter:drop-shadow(0 0 6px var(--c));pointer-events:none}
+.tl{top:7px;left:7px;border-right:0;border-bottom:0;border-radius:10px 0 0 0}
+.tr{top:7px;right:7px;border-left:0;border-bottom:0;border-radius:0 10px 0 0}
+.bl{bottom:7px;left:7px;border-right:0;border-top:0;border-radius:0 0 0 10px}
+.br{bottom:7px;right:7px;border-left:0;border-top:0;border-radius:0 0 10px 0}
+#sweep{position:absolute;left:0;right:0;top:0;height:80px;pointer-events:none;background:linear-gradient(#35e6f500,#35e6f524 85%,#aefcff99);opacity:0}
+body.fx.scanning #sweep{opacity:1;animation:sweep 3.2s ease-in-out infinite}
+@keyframes sweep{0%{top:-80px}100%{top:100%}}
+body.fx .hud{animation:glow 2.6s ease-in-out infinite}
+@keyframes glow{50%{opacity:.5}}
+#quality{position:absolute;top:8px;left:44px;right:44px;text-align:center;color:#ffd27a;font-size:11px;text-shadow:0 0 4px #000;pointer-events:none}
+#actions{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+#actions button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;font-size:12px;font-weight:600}
+#actions svg{width:24px;height:24px;stroke:var(--c);fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px}
+.chips button{flex:1;white-space:nowrap;font-size:11px;min-height:36px;padding:4px 8px}
+#mResult{color:var(--c);margin:0 2px 8px;min-height:18px}
+#msg{color:#ffd27a;white-space:pre-wrap}
+#msg:not(:empty){margin-bottom:8px}
+h2{margin:0;padding:8px 12px;font-size:14px;color:var(--c);border-bottom:1px solid #14505e;text-shadow:0 0 8px #35e6f577}
+.pad{padding:8px 12px}
+.shape{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #12414d}
+.shape:last-child{border:0}
+.shape svg{width:34px;height:34px;flex:none;fill:none;stroke-width:1.8;stroke-linejoin:round}
+.shape div{flex:1;min-width:0}
+.shape button{min-height:32px;padding:2px 10px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.duo .pad{padding:8px 10px;font-size:11px}
+.kv{display:flex;justify-content:space-between;gap:6px;margin-bottom:5px}
+.kv span{color:var(--mu)}
+.kv b{font-weight:600;text-align:right}
+#depthWrap{display:flex;gap:6px}
+#dmap{width:100%;min-width:0;max-height:120px;object-fit:contain;border-radius:8px;background:#000}
+#scale{display:flex;gap:4px;font-size:10px}
+#scale i{width:9px;border-radius:4px;background:linear-gradient(#f02814,#ffdc28,#50f08c,#00beff,#141ec8)}
+#scale div{display:flex;flex-direction:column;justify-content:space-between;white-space:nowrap}
+summary{padding:9px 12px;color:var(--c);cursor:pointer}
+details>div{padding:0 12px 10px}
+details details{box-shadow:none}
 .row{display:flex;gap:6px;margin-bottom:8px}
 .row>*{flex:1;min-width:0}
-#modes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
 label.sl{display:block;margin-bottom:6px;color:var(--mu)}
 label.sl b{color:var(--c);font-weight:400}
-input[type=range]{width:100%;accent-color:var(--c);min-height:28px}
-input[type=checkbox]{accent-color:var(--c)}
-details{border:1px solid var(--dim);border-radius:6px;margin-bottom:8px;background:var(--panel)}
-summary{padding:9px 10px;color:var(--c);cursor:pointer}
-details>div{padding:0 10px 10px}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
 .stats span{color:var(--mu)}
 .scroll{overflow:auto;max-height:240px}
 table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:11px}
 td,th{border-bottom:1px solid #0e2c30;padding:3px 6px;text-align:right}
-th{color:var(--mu);font-weight:400;position:sticky;top:0;background:var(--panel)}
+th{color:var(--mu);font-weight:400;position:sticky;top:0;background:#06151c}
 .sw{display:inline-block;width:10px;height:10px;margin-right:4px}
 .note{color:var(--mu);font-size:11px;margin:6px 0}
-input[type=number]{background:#040b0e;border:1px solid #24707a;border-radius:8px;min-height:36px;padding:4px 8px}
-#msg{color:#ffd27a;margin-bottom:8px;white-space:pre-wrap}
 .file{display:flex;align-items:center;justify-content:center;cursor:pointer}
 .file input{display:none}
 .item{display:flex;gap:6px;align-items:center;margin-bottom:6px}
-.item img{width:48px;height:48px;object-fit:cover;border:1px solid var(--dim)}
+.item img{width:48px;height:48px;object-fit:cover;border:1px solid var(--line)}
 .item div{flex:1;min-width:0;font-size:11px}
 @media (orientation:landscape){
- header{padding:3px 10px}
- main{flex-direction:row;height:calc(100vh - 36px);height:calc(100dvh - 36px)}
- #stage{flex:1;height:100%;min-width:0}
- #side{width:320px;max-width:46vw;overflow:auto;border-left:1px solid var(--dim)}
+ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:8px;align-items:start}
+ #left{position:sticky;top:0}
+ #stage{min-height:200px}
+ #view{max-height:calc(100vh - 150px)}
+ #gl{height:calc(100vh - 150px)}
 }
-
-/* soft sci-fi skin */
-body{background:radial-gradient(120% 70% at 50% 0,#0b2a33 0,#02080b 55%,#000 100%) fixed}
-header{background:linear-gradient(90deg,#06202777,#00000000);box-shadow:0 2px 18px #3fe0e822}
-h1{text-shadow:0 0 10px var(--c),0 0 24px #3fe0e866}
-button,select,.file,details{background:linear-gradient(160deg,#0c2229dd,#040b0edd);border-color:#24707a;border-radius:12px;box-shadow:0 6px 18px #000a,inset 0 1px 0 #9ffbff1c;transition:box-shadow .2s,transform .1s}
-button:active{transform:scale(.97)}
-button.on{box-shadow:0 0 16px #3fe0e855,inset 0 0 14px #3fe0e833;text-shadow:0 0 8px var(--c)}
-#stage{margin:8px;border-radius:16px;border:1px solid #2a8a94;box-shadow:0 0 28px #3fe0e830,0 14px 30px #000c,inset 0 0 40px #3fe0e814}
-#stage .hud{position:absolute;width:26px;height:26px;border:2px solid var(--c);filter:drop-shadow(0 0 6px var(--c));pointer-events:none}
-.tl{top:8px;left:8px;border-right:0!important;border-bottom:0!important}
-.tr{top:8px;right:8px;border-left:0!important;border-bottom:0!important}
-.bl{bottom:26px;left:8px;border-right:0!important;border-top:0!important}
-.br{bottom:26px;right:8px;border-left:0!important;border-top:0!important}
-#sweep{position:absolute;left:0;right:0;top:0;height:70px;pointer-events:none;background:linear-gradient(#3fe0e800,#3fe0e826 85%,#aefcffaa);opacity:0}
-body.fx.scanning #sweep{opacity:1;animation:sweep 3s ease-in-out infinite}
-@keyframes sweep{0%{top:-70px}100%{top:100%}}
-body.fx .hud{animation:glow 2.6s ease-in-out infinite}
-@keyframes glow{50%{opacity:.45}}
-#gl{display:none;width:100%;height:100%;touch-action:none}
-#quality{position:absolute;top:8px;left:40px;right:40px;text-align:center;color:#ffd27a;font-size:11px;text-shadow:0 0 4px #000;pointer-events:none}
-@media (orientation:landscape){main{height:calc(100dvh - 40px)}#stage{height:auto}}
 </style>
 </head>
 <body class="fx">
-<header><h1>REALITY SCANNER</h1><div id="busy"><div id="dot"></div><span id="busyText">IDLE</span></div></header>
+<header>
+ <svg viewBox="0 0 40 40"><path d="M20 2 36 11v18L20 38 4 29V11z"/><path d="M20 11l9 5v9l-9 5-9-5v-9z"/><path d="M11 16l9 5 9-5M20 21v9"/></svg>
+ <div><h1>REALITY SCANNER</h1><small>Mathematical Environment Analyzer</small></div>
+ <div id="modeBox"><select id="mode" aria-label="View mode"></select><div id="gridInfo">Grid: -</div></div>
+</header>
+<div id="busy" class="panel"><div id="dot"></div><div id="prog"><span id="busyText">Ready</span><div id="track"><div id="bar"></div></div></div><div id="pct"></div></div>
 <main>
+<div id="left">
 <section id="stage">
  <canvas id="view" width="2" height="2"></canvas>
  <canvas id="gl"></canvas>
+ <video id="video" playsinline muted autoplay></video>
  <div id="sweep"></div><i class="hud tl"></i><i class="hud tr"></i><i class="hud bl"></i><i class="hud br"></i>
  <div id="quality"></div>
- <video id="video" playsinline muted autoplay></video>
- <div id="hint">Press START CAMERA, or load an image.</div>
+ <div id="hint">Tap START to scan with the camera,<br>or load a photo below.</div>
  <div id="tag"></div>
 </section>
+<div id="actions">
+ <button id="bStart"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Start</button>
+ <button id="bCapture" hidden><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>Capture</button>
+ <button id="bLive" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="9"/></svg>Live</button>
+ <button id="b3d"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>3D Mode</button>
+ <button id="bGrid" class="on"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg>Grid</button>
+ <button id="bExport" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Export</button>
+</div>
+<div class="chips"><button data-m="box">CUBOID</button><button data-m="floor">DISTANCE</button><button data-m="span">LENGTH</button><button data-m="tall">HEIGHT</button></div>
+<div class="chips"><button id="bScan" disabled>FULL SCAN</button><button id="bStop" disabled>STOP CAMERA</button></div>
+<div id="mResult"></div>
+<div id="msg"></div>
+</div>
 <section id="side">
- <div class="row"><button id="bStart">START CAMERA</button><button id="bStop" disabled>STOP</button></div>
- <div class="row"><button id="bCapture" disabled>CAPTURE</button><button id="bScan" disabled>SCAN</button><button id="bLive" disabled>LIVE</button></div>
- <div id="msg"></div>
- <div id="modes"></div>
- <div class="row">
-  <label><input id="auto" type="checkbox" checked> Auto edges</label>
-  <label><input id="fx" type="checkbox" checked> Animations</label>
-  <label><input id="spin" type="checkbox" checked> Rotate 3D</label>
+ <div class="panel"><h2>Shape Metrics</h2><div class="pad" id="metrics"></div></div>
+ <div class="duo">
+  <div class="panel"><h2>Math Data</h2><div class="pad" id="mdata"></div></div>
+  <div class="panel"><h2>Depth Map</h2><div class="pad"><div id="depthWrap"><canvas id="dmap" width="90" height="120"></canvas><div id="scale"><i></i><div><span id="near">near</span><span id="far">far</span></div></div></div><div class="note" id="depthNote">Waiting for a picture.</div></div></div>
  </div>
- <label class="sl">Grid columns <b id="gridVal"></b><input id="grid" type="range" min="4" max="80" value="24"></label>
- <label class="sl">Analysis resolution (long side) <b id="resVal"></b><input id="res" type="range" min="160" max="960" step="40" value="480"></label>
- <label class="sl">Edge threshold <b id="thrVal"></b><input id="thr" type="range" min="20" max="250" step="5" value="80"></label>
 
- <details open><summary>Live data</summary><div>
-  <div class="stats" id="stats"></div>
-  <p class="note">Tap the picture to inspect one cell. All lengths and areas are pixels of the analysis image, not real-world units.</p>
-  <div id="cellInfo" class="note">No cell selected.</div>
- </div></details>
-
- <details open><summary>Distance and size (estimates)</summary><div>
-  <div class="row"><label class="note">Camera height (m)<input id="camH" type="number" value="1.3" min="0.1" max="10" step="0.05" style="width:100%"></label>
-  <label class="note">Lens view angle (°)<input id="fov" type="number" value="65" min="30" max="120" step="1" style="width:100%"></label></div>
-  <div class="row"><button data-m="floor">DISTANCE</button><button data-m="span">LENGTH</button><button data-m="tall">HEIGHT</button></div>
-  <div class="note" id="mResult">Pick a tool, then tap the picture.</div>
+ <details open><summary>Measuring setup</summary><div>
+  <div class="row"><label class="note">Camera height (m)<input id="camH" type="number" value="1.3" min="0.1" max="10" step="0.05"></label>
+  <label class="note">Lens view angle (°)<input id="fov" type="number" value="65" min="30" max="120" step="1"></label></div>
   <div class="note" id="tiltInfo">Tilt sensor: waiting.</div>
-  <details><summary>Calibrate (improves accuracy)</summary><div>
-   <div class="row"><label class="note">Object width (cm)<input id="calW" type="number" value="21" style="width:100%"></label>
-   <label class="note">Its distance (cm)<input id="calD" type="number" value="50" style="width:100%"></label></div>
+  <details><summary>Calibrate the lens (more accurate)</summary><div>
+   <div class="row"><label class="note">Object width (cm)<input id="calW" type="number" value="21"></label>
+   <label class="note">Its distance (cm)<input id="calD" type="number" value="50"></label></div>
    <div class="row"><button data-m="cal">CALIBRATE: TAP BOTH SIDES</button></div>
   </div></details>
-  <p class="note">DISTANCE: tap where something touches the floor. LENGTH: tap two points on the floor. HEIGHT: tap the base, then the top. All three need a flat, level floor and a correct camera height. They are estimates, not a ruler.</p>
+  <p class="note">Measurements need a flat, level floor and the correct camera height. They are estimates, not a ruler.</p>
  </div></details>
 
- <details><summary>AI modules (optional)</summary><div>
+ <details open><summary>AI modules (optional)</summary><div>
   <div class="row"><button id="bObj">LOAD OBJECT AI</button><button id="bDepth">LOAD DEPTH AI</button></div>
   <label><input id="showObj" type="checkbox" checked> Show object boundaries</label>
   <div class="note" id="aiStatus">Not loaded. The scanner works without AI.</div>
   <div id="objList"></div>
-  <p class="note">Object AI: TensorFlow.js + COCO-SSD (80 common classes, a few MB to tens of MB). Depth AI: Transformers.js + Depth Anything V2 Small, quantized (about 27 to 50 MB model plus runtime; uses the phone GPU when possible). Internet is needed for the first download. Images stay on this device.</p>
-  <p class="note">Depth is RELATIVE (nearer or farther), never metres. Without Depth AI, depth mode shows a rough heuristic that can easily be wrong.</p>
+  <p class="note">Object AI: TensorFlow.js + COCO-SSD (80 common classes). Depth AI: Transformers.js + Depth Anything V2 Small (about 27 to 50 MB plus runtime; uses the phone GPU when possible). Internet is needed for the first download. Images stay on this device.</p>
+ </div></details>
+
+ <details><summary>Scan settings</summary><div>
+  <label class="sl">Grid columns <b id="gridVal"></b><input id="grid" type="range" min="4" max="80" value="24"></label>
+  <label class="sl">Analysis resolution (long side) <b id="resVal"></b><input id="res" type="range" min="160" max="960" step="40" value="480"></label>
+  <label class="sl">Edge threshold <b id="thrVal"></b><input id="thr" type="range" min="20" max="250" step="5" value="80"></label>
+  <div class="row"><label><input id="auto" type="checkbox" checked> Auto edges</label><label><input id="fx" type="checkbox" checked> Animations</label><label><input id="spin" type="checkbox" checked> Rotate 3D</label></div>
+ </div></details>
+
+ <details><summary>Live data</summary><div>
+  <div class="stats" id="stats"></div>
+  <p class="note">Tap the picture (with no tool selected) to inspect one cell.</p>
+  <div id="cellInfo" class="note">No cell selected.</div>
  </div></details>
 
  <details><summary>Shapes and patterns</summary><div id="patterns" class="note">Run a scan first.</div></details>
@@ -144,8 +184,8 @@ body.fx .hud{animation:glow 2.6s ease-in-out infinite}
   <p class="note">Shows the first 200 cells. The JSON export contains all of them.</p>
  </div></details>
 
- <details><summary>Save, load, export</summary><div>
-  <div class="row"><button id="bSave" disabled>SAVE SCAN</button><button id="bExport" disabled>EXPORT JSON</button></div>
+ <details><summary>Save and load</summary><div>
+  <div class="row"><button id="bSave" disabled>SAVE SCAN</button><button id="bPng">SAVE PICTURE</button></div>
   <label><input id="incImg" type="checkbox" checked> Include image in JSON</label>
   <div class="row" style="margin-top:6px">
    <label class="file">LOAD IMAGE<input id="fImg" type="file" accept="image/*"></label>
@@ -163,8 +203,8 @@ const video=$('video'),view=$('view'),vctx=view.getContext('2d');
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 const work=mk(2,2),wctx=work.getContext('2d',{willReadFrequently:true});
 const tmp=mk(2,2),tctx=tmp.getContext('2d');
-const MODES=['normal','grid','pixel','gray','edges','depth','3d'];
-const S={mode:'grid',cols:24,res:480,thr:80,stream:null,still:null,live:false,A:null,
+const MODES={math:'Mathematical View',normal:'Normal',grid:'Cell Grid',pixel:'Pixelated',gray:'Grayscale',edges:'Edge Detect',depth:'Depth Estimate','3d':'3D Blocks'};
+const S={mode:'math',showGrid:true,boxes:[],fit:null,lastPanel:0,cols:24,res:480,thr:80,stream:null,still:null,live:false,A:null,
   objects:[],depth:null,sel:null,frameId:0,timer:0,objModel:null,depthModel:null,lastObj:0,objBusy:false,fps:0,lastT:0,pose:null,tracks:[],prev:null,lastFull:0,keep:null,depthBusy:false};
 const LIN=Float32Array.from({length:256},(_,i)=>{const v=i/255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)});
 const toSRGB=v=>255*(v<=.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-.055);
@@ -177,21 +217,31 @@ function toLab(r,g,b){ /* linear RGB to CIELAB, D65 */
 /* ---------- UI helpers ---------- */
 function msg(t){$('msg').textContent=t||''}
 let busyCount=0;
+function progress(p,text){
+  $('busyText').textContent=text;
+  $('bar').style.width=(p===null?0:p)+'%';
+  $('pct').textContent=p===null?'':Math.round(p)+'%';
+}
+/* how usable the current view is: light, sharpness and tilt sensor */
+function quality(){
+  if(!S.A)return 0;const g=S.A.global;
+  return Math.round((Math.min(1,g.brightness/90)+Math.min(1,g.sharpness/80)+(currentPose()?1:0))/3*100);
+}
 function busy(on,text){
   busyCount=Math.max(0,busyCount+(on?1:-1));
   document.body.classList.toggle('working',busyCount>0);
-  $('busyText').textContent=busyCount?(text||'PROCESSING'):(S.live?'LIVE':'IDLE');
+  progress(null,busyCount?(text||'Processing')+'...':(S.live?'Live analysis':'Ready'));
 }
 const nextPaint=()=>new Promise(r=>setTimeout(r,30));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function buttons(){
   const cam=!!S.stream,have=!!S.still;
-  $('bStart').disabled=cam;$('bStop').disabled=!cam;
-  $('bCapture').disabled=!cam;$('bLive').disabled=!cam;
+  $('bStart').disabled=false;$('bStart').hidden=cam;$('bStop').disabled=!cam;
+  $('bCapture').hidden=!S.live;$('bLive').hidden=!cam||S.live;
+  document.body.classList.toggle('cam',cam);
   $('bScan').disabled=!cam&&!have;
   $('bSave').disabled=$('bExport').disabled=!have&&!cam;
   document.body.classList.toggle('scanning',S.live);
-  $('bLive').classList.toggle('on',S.live);
   $('hint').style.display=(cam||have)?'none':'';
 }
 
@@ -203,7 +253,7 @@ async function startCamera(){
   }
   busy(true,'STARTING CAMERA');$('bStart').disabled=true;
   try{
-    S.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    S.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}}});
     video.srcObject=S.stream;
     await video.play();
     S.live=true;loop();
@@ -221,7 +271,7 @@ function stopCamera(){
   S.stream=null;video.srcObject=null;document.body.classList.remove('scanning');
   if(!S.still){$('gl').style.display='none';view.style.display='';view.width=view.height=2;S.A=null;S.objects=[];$('tag').textContent=''}
   else refresh(true);
-  buttons();$('busyText').textContent='IDLE';
+  buttons();progress(null,'Camera stopped');
 }
 function grab(src,sw,sh,max){
   const k=Math.min(1,max/Math.max(sw,sh));
@@ -230,7 +280,7 @@ function grab(src,sw,sh,max){
   return c;
 }
 function resetResults(){
-  S.frameId++;S.pose=null;M.pts=[];M.result='';S.objects=[];S.tracks=[];S.depth=null;S.sel=null;S.prev=null;S.lastFull=0;S.keep=null;
+  S.frameId++;S.pose=null;S.boxes=[];S.fit=null;M.pts=[];M.result='';S.objects=[];S.tracks=[];S.depth=null;S.sel=null;S.prev=null;S.lastFull=0;S.keep=null;
   $('objList').innerHTML='';$('cellInfo').textContent='No cell selected.';
 }
 function setStill(canvas){
@@ -266,7 +316,7 @@ function loop(){
     if(S.objModel&&!S.objBusy&&now-S.lastObj>400)detect(video,video.videoWidth,video.videoHeight);
     if(S.depthModel&&!S.depthBusy)runDepth();
   }
-  if(!busyCount)$('busyText').textContent='LIVE';
+  if(!busyCount)progress(quality(),'Live analysis · view quality');
   S.timer=setTimeout(loop,Math.max(20,100-(performance.now()-t0)));
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.live)loop();else clearTimeout(S.timer)});
@@ -526,8 +576,8 @@ function cellDepth(D,c){
   for(const fx of [.2,.5,.8])for(const fy of [.2,.5,.8])s+=depthAt(D,(c.x+c.width*fx)/S.A.w,(c.y+c.height*fy)/S.A.h);
   return s/9;
 }
-function colormap(t){ /* dark blue (far) to cyan to yellow (near) */
-  const st=[[8,10,45],[20,60,150],[30,190,200],[150,230,120],[255,240,90]];
+function colormap(t){ /* blue (far) to red (near) */
+  const st=[[20,30,200],[0,190,255],[80,240,140],[255,220,40],[240,40,20]];
   const p=Math.min(3.999,Math.max(0,t*4)),i=p|0,f=p-i;
   return[0,1,2].map(k=>st[i][k]+(st[i+1][k]-st[i][k])*f);
 }
@@ -535,6 +585,7 @@ function colormap(t){ /* dark blue (far) to cyan to yellow (near) */
 /* ---------- rendering ---------- */
 function render(){
   const A=S.A;if(!A)return;
+  updatePanels();
   const is3d=S.mode==='3d';
   view.style.display=is3d?'none':'';$('gl').style.display=is3d&&(S.stream||S.still)?'block':'none';
   if(is3d){
@@ -547,8 +598,16 @@ function render(){
   if(view.width!==W||view.height!==H){view.width=W;view.height=H}
   const x=vctx,mode=S.mode;
   x.imageSmoothingEnabled=true;
-  let tag=mode.toUpperCase()+'  '+A.cols+'×'+A.rows+' cells  '+A.w+'×'+A.h+' px';
+  const u=W/(view.clientWidth||370); /* one screen pixel in canvas units */
+  let tag=A.cols+'×'+A.rows+' cells  '+A.w+'×'+A.h+' px';
   if(mode==='normal'||mode==='grid'){x.drawImage(src,0,0,W,H)}
+  else if(mode==='math'){
+    x.drawImage(src,0,0,W,H);x.fillStyle='rgba(6,18,44,.34)';x.fillRect(0,0,W,H);
+    if(S.showGrid){
+      if(floorGrid(W,H,u))tag+='  |  floor grid 0.5 m';
+      else tag+='  |  no tilt data: flat grid';
+    }
+  }
   else if(mode==='pixel'){
     x.fillStyle='#000';x.fillRect(0,0,W,H);
     for(const c of A.cells){
@@ -575,8 +634,8 @@ function render(){
     x.drawImage(tmp,0,0,W,H);
     if(D)tag+=S.depth?'  |  AI ESTIMATE, relative only':'  |  ROUGH HEURISTIC, not a measurement';
   }
-  if(mode==='grid'){
-    x.strokeStyle='rgba(63,224,232,.45)';x.lineWidth=1;x.beginPath();
+  if(S.showGrid&&(mode==='grid'||(mode==='math'&&!(currentPose()&&+$('camH').value>0)))){
+    x.strokeStyle='rgba(63,224,232,.35)';x.lineWidth=1;x.beginPath();
     for(let i=1;i<A.cols;i++){const p=Math.floor(i*A.w/A.cols)*k;x.moveTo(p,0);x.lineTo(p,H)}
     for(let i=1;i<A.rows;i++){const p=Math.floor(i*A.h/A.rows)*k;x.moveTo(0,p);x.lineTo(W,p)}
     x.stroke();
@@ -591,23 +650,32 @@ function render(){
     });
   }
   if($('showObj').checked){
-    x.lineWidth=3;x.font='18px monospace';
+    x.lineWidth=2*u;x.font=12*u+'px system-ui';
     for(const o of S.objects){
       const bx=o.box[0]*W,by=o.box[1]*H,bw=o.box[2]*W,bh=o.box[3]*H,q=measureObject(o),t=o.label+' '+Math.round(o.score*100)+'%'+(q?' ~'+fmt(q.distance):'');
       x.strokeStyle=colorFor(o.label);x.strokeRect(bx,by,bw,bh);
-      x.fillStyle=colorFor(o.label);x.fillRect(bx,Math.max(0,by-22),x.measureText(t).width+8,22);
-      x.fillStyle='#000';x.fillText(t,bx+4,Math.max(0,by-22)+17);
+      const th=17*u,ty=Math.max(0,by-th);
+      x.fillStyle=colorFor(o.label);x.fillRect(bx,ty,x.measureText(t).width+8*u,th);
+      x.fillStyle='#000';x.fillText(t,bx+4*u,ty+th-4*u);
+      if(mode==='math'&&q){
+        dimension([bx,by+bh],[bx+bw,by+bh],'~'+fmt(q.width),0,14*u,u);
+        dimension([bx+bw,by],[bx+bw,by+bh],'~'+fmt(q.height),14*u,0,u);
+        x.lineWidth=2*u;x.font=12*u+'px system-ui';
+      }
     }
   }
   if(S.sel){
     const c=A.cells[S.sel.row*A.cols+S.sel.col];
     if(c){x.strokeStyle='#fff';x.lineWidth=3;x.strokeRect(c.x*k,c.y*k,c.width*k,c.height*k);cellInfo(c)}
   }
+  S.boxes.forEach((b,i)=>drawBox(b,BOXCOL[i%BOXCOL.length],W,H,u));
   if(M.pts.length){
-    x.strokeStyle=x.fillStyle='#ffd27a';x.lineWidth=3;x.font='24px monospace';
-    M.pts.forEach(p=>{x.beginPath();x.arc(p.x*W,p.y*H,10,0,7);x.stroke()});
-    if(M.pts.length===2){x.beginPath();x.moveTo(M.pts[0].x*W,M.pts[0].y*H);x.lineTo(M.pts[1].x*W,M.pts[1].y*H);x.stroke()}
-    if(M.result){const p=M.pts[M.pts.length-1];x.fillText('~'+fmt(M.result),Math.min(W-130,p.x*W+14),Math.max(26,p.y*H-12))}
+    x.strokeStyle='#ffd27a';x.lineWidth=2*u;
+    M.pts.forEach((p,i)=>{x.beginPath();x.arc(p.x*W,p.y*H,7*u,0,7);x.stroke();textAt(String(i+1),p.x*W,p.y*H-12*u,u)});
+    if(M.pts.length===2&&M.tool!=='box'){
+      const [a,b]=M.pts;x.beginPath();x.moveTo(a.x*W,a.y*H);x.lineTo(b.x*W,b.y*H);x.stroke();
+      if(M.result)textAt('~'+fmt(M.result),(a.x+b.x)/2*W,(a.y+b.y)/2*H,u);
+    }else if(M.result){const p=M.pts[0];textAt('~'+fmt(M.result),p.x*W,p.y*H+22*u,u)}
   }
   $('tag').textContent=tag;
 }
@@ -649,13 +717,16 @@ function refresh(full){
 async function scan(){
   if(S.live||!S.still){if(!capture())return}
   const id=S.frameId;
-  busy(true,'SCANNING');await nextPaint();
+  busy(true,'Analyzing surroundings');await nextPaint();
+  let ok=false;
   try{
+    progress(25,'Analyzing pixels...');await nextPaint();
     refresh(true);
-    if(S.objModel)await detect(S.still,S.still.width,S.still.height);
-    if(S.depthModel&&id===S.frameId){while(S.depthBusy)await nextPaint();await runDepth()}
+    if(S.objModel){progress(55,'Finding objects...');await detect(S.still,S.still.width,S.still.height)}
+    if(S.depthModel&&id===S.frameId){progress(75,'Estimating depth...');while(S.depthBusy)await nextPaint();await runDepth();render()}
+    ok=true;
   }catch(e){msg('Scan error: '+e.message)}
-  finally{busy(false)}
+  finally{busy(false);if(ok)progress(100,'Scan complete')}
 }
 
 /* ---------- AI (optional) ---------- */
@@ -728,7 +799,7 @@ async function loadDepthAI(){
     const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.3');
     T.env.allowLocalModels=false;
     const seen={};
-    const progress=p=>{if(p.status==='progress'&&p.file){seen[p.file]=p.progress;$('aiStatus').textContent='Depth model: '+p.file.split('/').pop()+' '+Math.round(p.progress)+'%'}};
+    const progress=p=>{if(p.status==='progress'&&p.file){seen[p.file]=p.progress;$('aiStatus').textContent='Depth model: '+p.file.split('/').pop()+' '+Math.round(p.progress)+'%';progress(p.progress,'Downloading depth model...')}};
     const make=(device,dtype)=>T.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',{device,dtype,progress_callback:progress});
     let gpu=null;
     try{gpu=navigator.gpu&&await navigator.gpu.requestAdapter()}catch(e){}
@@ -831,16 +902,19 @@ const M={tool:null,pts:[],result:''};
 function setTool(t){
   M.tool=M.tool===t?null:t;M.pts=[];M.result='';
   document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===M.tool));
-  $('mResult').textContent=M.tool?({floor:'Tap where the thing touches the floor.',span:'Tap the first floor point.',tall:'Tap the base (on the floor).',cal:'Tap the left side of the known object.'}[M.tool]):'Pick a tool, then tap the picture.';
+  $('mResult').textContent=M.tool?({box:'Tap a front bottom corner (on the floor).',floor:'Tap where the thing touches the floor.',span:'Tap the first floor point.',tall:'Tap the base (on the floor).',cal:'Tap the left side of the known object.'}[M.tool]):'';
   if(S.A)render();
 }
 function measureTap(fx,fy){
   if(S.live&&!capture())return;
-  const need=M.tool==='floor'?1:2;
+  const need={floor:1,box:4}[M.tool]||2;
   if(M.pts.length>=need)M.pts=[];
   M.pts.push({x:fx,y:fy});M.result='';
   const out=t=>{$('mResult').textContent=t};
-  if(M.pts.length<need){out(M.tool==='tall'?'Now tap the top.':'Now tap the second point.');render();return}
+  if(M.pts.length<need){
+    out(M.tool==='box'?['Tap the other front bottom corner.','Tap a back bottom corner (this sets the depth).','Tap the top corner above point 1.'][M.pts.length-1]:M.tool==='tall'?'Now tap the top.':'Now tap the second point.');
+    render();return;
+  }
   const [a,b]=M.pts,P=S.pose,h=+$('camH').value;
   if(M.tool==='cal'){
     const px=Math.hypot((b.x-a.x)*S.A.w,(b.y-a.y)*S.A.h),W=+$('calW').value,D=+$('calD').value;
@@ -849,7 +923,11 @@ function measureTap(fx,fy){
     else out('Calibration failed. Check the numbers and tap the two sides again.');
   }else if(!P)out('No tilt data for this picture. Use the live camera on a phone with a motion sensor.');
   else if(!(h>0))out('Enter the camera height first.');
-  else{
+  else if(M.tool==='box'){
+    const box=makeBox(M.pts,P,h);
+    if(box){S.boxes.push(box);M.pts=[];out('Cuboid added: '+fmt(box.width)+' × '+fmt(box.depth)+' × '+fmt(box.height)+'. Tap a corner to add another.')}
+    else{M.pts=[];out('Could not build it. The first three taps must be on the floor. Start again at corner 1.')}
+  }else{
     let r=null;
     if(M.tool==='floor'){
       r=spread(e=>{const F=floorPoint(a.x,a.y,P,h,e);return F?F.ground:null});
@@ -863,6 +941,157 @@ function measureTap(fx,fy){
     out(r?({floor:'Floor distance: ',span:'Length: ',tall:'Height: '})[M.tool]+r.text:'That point is at or above the horizon. Tilt the phone down and tap on the floor.');
   }
   render();
+}
+
+/* ---------- projection back to the picture, floor grid, cuboids ---------- */
+const BOXCOL=['#3fb8ff','#6dffb0','#c49bff','#ffd27a'];
+const add=(a,b,k)=>a.map((v,i)=>v+b[i]*(k===undefined?1:k));
+const unit=v=>{const l=Math.hypot(...v)||1;return v.map(q=>q/l)};
+const vcross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+/* inverse of rayAt: 3D point in phone coordinates to picture position 0..1 */
+function project(p,P){
+  const k=-p[2];if(k<.05)return null;
+  const axes={0:[[1,0,0],[0,1,0]],90:[[0,-1,0],[1,0,0]],180:[[-1,0,0],[0,-1,0]],270:[[0,1,0],[-1,0,0]]}[P.angle]||[[1,0,0],[0,1,0]];
+  const f=focal();
+  return[.5+vdot(p,axes[0])/k*f/S.A.w,.5-vdot(p,axes[1])/k*f/S.A.h];
+}
+function floorGrid(W,H,u){
+  const P=currentPose(),h=+$('camH').value;if(!P||!(h>0))return false;
+  const look=[0,0,-1];
+  let fwd=add(look,P.up,-vdot(look,P.up));
+  if(Math.hypot(...fwd)<.05)return false;
+  fwd=unit(fwd);
+  const right=vcross(fwd,P.up),x=vctx;
+  const at=(a,b)=>project([0,1,2].map(i=>-P.up[i]*h+right[i]*a+fwd[i]*b),P);
+  const line=(a0,b0,a1,b1)=>{
+    let prev=null;
+    for(let i=0;i<=24;i++){
+      const q=at(a0+(a1-a0)*i/24,b0+(b1-b0)*i/24);
+      if(q&&prev){x.moveTo(prev[0]*W,prev[1]*H);x.lineTo(q[0]*W,q[1]*H)}
+      prev=q;
+    }
+  };
+  x.beginPath();
+  for(let a=-4;a<=4;a+=.5)line(a,.25,a,8);
+  for(let b=.5;b<=8;b+=.5)line(-4,b,4,b);
+  x.strokeStyle='rgba(120,220,255,.42)';x.lineWidth=u;x.stroke();
+  return true;
+}
+function textAt(t,px,py,u){
+  const x=vctx;x.save();x.font='600 '+13*u+'px system-ui';x.textAlign='center';x.textBaseline='middle';
+  const half=x.measureText(t).width/2+3*u;
+  px=Math.max(half,Math.min(view.width-half,px));py=Math.max(9*u,Math.min(view.height-9*u,py));
+  x.lineWidth=4*u;x.strokeStyle='rgba(0,8,16,.85)';x.strokeText(t,px,py);x.fillStyle='#fff';x.fillText(t,px,py);x.restore();
+}
+/* measuring line with end ticks, shifted by (ox,oy) */
+function dimension(a,b,label,ox,oy,u){
+  const x=vctx,A=[a[0]+ox,a[1]+oy],B=[b[0]+ox,b[1]+oy];
+  const l=Math.hypot(B[0]-A[0],B[1]-A[1])||1,nx=-(B[1]-A[1])/l*5*u,ny=(B[0]-A[0])/l*5*u;
+  x.strokeStyle='#fff';x.lineWidth=u;x.beginPath();x.moveTo(...A);x.lineTo(...B);
+  for(const p of [A,B]){x.moveTo(p[0]-nx,p[1]-ny);x.lineTo(p[0]+nx,p[1]+ny)}
+  x.stroke();
+  textAt(label,(A[0]+B[0])/2,(A[1]+B[1])/2,u);
+}
+/* four taps: front corner, second front corner, a back corner, top above the first */
+function makeBox(pts,P,h){
+  const F=pts.slice(0,3).map(p=>floorPoint(p.x,p.y,P,h));
+  const tall=heightAbove(pts[0],pts[3],P,h);
+  if(F.some(q=>!q)||!tall)return null;
+  const [p1,p2,p3]=F.map(q=>q.pos),edge=add(p2,p1,-1),width=Math.hypot(...edge);
+  if(width<.02)return null;
+  let side=unit(vcross(P.up,edge));
+  let depth=vdot(add(p3,p2,-1),side);
+  if(depth<0){depth=-depth;side=side.map(q=>-q)}
+  const base=[p1,p2,add(p2,side,depth),add(p1,side,depth)];
+  const corners=base.concat(base.map(q=>add(q,P.up,tall.height))).map(q=>project(q,P));
+  if(corners.some(q=>!q))return null;
+  return{width,depth,height:tall.height,volume:width*depth*tall.height,corners};
+}
+function drawBox(b,col,W,H,u){
+  const x=vctx,c=b.corners.map(q=>[q[0]*W,q[1]*H]);
+  x.save();
+  x.fillStyle=col;x.globalAlpha=.1;
+  for(const f of [[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7]]){
+    x.beginPath();f.forEach((i,n)=>n?x.lineTo(...c[i]):x.moveTo(...c[i]));x.closePath();x.fill();
+  }
+  x.globalAlpha=1;x.strokeStyle=col;x.lineWidth=2.5*u;x.shadowColor=col;x.shadowBlur=10*u;x.beginPath();
+  for(const [a,d] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]){x.moveTo(...c[a]);x.lineTo(...c[d])}
+  x.stroke();x.restore();
+  const mid=(a,d)=>[(c[a][0]+c[d][0])/2,(c[a][1]+c[d][1])/2];
+  textAt(fmt(b.width),mid(0,1)[0],mid(0,1)[1]+13*u,u);
+  textAt(fmt(b.depth),mid(1,2)[0]+14*u,mid(1,2)[1]+6*u,u);
+  textAt(fmt(b.height),mid(0,4)[0]-24*u,mid(0,4)[1],u);
+}
+
+/* ---------- panels ---------- */
+/* AI depth has no unit. Fit it to the floor geometry: d = a/Z + b */
+function fitDepth(){
+  const P=currentPose(),h=+$('camH').value,D=S.depth;
+  if(!D||!P||!(h>0))return null;
+  let pts=[];
+  for(let j=0;j<24;j++)for(let i=0;i<32;i++){
+    const fx=(i+.5)/32,fy=.55+.43*j/23,r=rayAt(fx,fy,P),down=-vdot(r,P.up);
+    if(down>.06&&r[2]<0)pts.push([down/(h*-r[2]),depthAt(D,fx,fy)]);
+  }
+  if(pts.length<150)return null;
+  let keep=pts,a=0,b=0,r2=0;
+  for(let n=0;n<5;n++){
+    let mx=0,my=0,sxx=0,sxy=0,syy=0;
+    for(const p of keep){mx+=p[0]/keep.length;my+=p[1]/keep.length}
+    for(const p of keep){sxx+=(p[0]-mx)**2;sxy+=(p[0]-mx)*(p[1]-my);syy+=(p[1]-my)**2}
+    if(!sxx||!syy)return null;
+    a=sxy/sxx;b=my-a*mx;r2=sxy*sxy/(sxx*syy);
+    keep=pts.slice().sort((p,q)=>Math.abs(p[1]-a*p[0]-b)-Math.abs(q[1]-a*q[0]-b)).slice(0,Math.round(pts.length*.7));
+  }
+  return a>0&&r2>.97?{a,b,r2}:null;
+}
+/* metres along the camera axis for a depth value 0..1, or null */
+const metres=(d,fit)=>fit&&d-fit.b>fit.a/30?fit.a/(d-fit.b):null;
+function setHTML(id,h){const el=$(id);if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h}}
+const cubeIcon=c=>'<svg viewBox="0 0 24 24" stroke="'+c+'"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>';
+function updateMetrics(){
+  let h=S.boxes.map((b,i)=>'<div class="shape">'+cubeIcon(BOXCOL[i%BOXCOL.length])+'<div><b>Cuboid '+(i+1)+'</b><br>Base: '+fmt(b.width)+' × '+fmt(b.depth)+
+    '<br>Height: '+fmt(b.height)+'<br>Volume: '+b.volume.toFixed(2)+' m³</div><button data-del="'+i+'">✕</button></div>').join('');
+  h+=S.objects.slice(0,6).map(o=>{
+    const q=measureObject(o),c=colorFor(o.label);
+    return'<div class="shape">'+cubeIcon(c)+'<div><b>'+esc(o.label)+'</b> '+Math.round(o.score*100)+'%<br>'+
+      (q?'Distance: ~'+fmt(q.distance)+'<br>Size: ~'+fmt(q.width)+' × '+fmt(q.height)+'<br><span class="note">Depth side not visible from one view</span>':'<span class="note">Size not available from this view</span>')+'</div></div>';
+  }).join('');
+  setHTML('metrics',h||'<div class="note">No shapes yet. Tap <b>CUBOID</b>, then 4 corners of a cabinet, desk or door. Load Object AI to list objects automatically.</div>');
+}
+function updateData(){
+  const P=currentPose(),h=+$('camH').value,kv=(k,v)=>'<div class="kv"><span>'+k+'</span><b>'+v+'</b></div>';
+  let dist='-',label='Floor at center',up='-',down='-';
+  if(P){
+    const elev=fy=>(Math.asin(Math.max(-1,Math.min(1,vdot(rayAt(.5,fy,P),P.up))))*180/Math.PI).toFixed(1)+'°';
+    up=elev(0);down=elev(1);
+    const Z=S.depth?metres(depthAt(S.depth,.5,.5),S.fit):null;
+    if(Z){label='Distance (center)';dist='~'+fmt(Z/-rayAt(.5,.5,P)[2])}
+    else if(h>0){const F=floorPoint(.5,.5,P,h);dist=F?'~'+fmt(F.ground):'above horizon'}
+  }
+  setHTML('mdata',kv(label,dist)+kv('Top edge angle',up)+kv('Bottom angle',down)+kv('Lens view',(+$('fov').value).toFixed(1)+'°')+
+    kv('Brightness',S.A.global.brightness.toFixed(0))+kv('Edge density',(S.A.global.edgeDensity*100).toFixed(1)+'%'));
+}
+function updateDepthPanel(){
+  const D=currentDepth(),cv=$('dmap'),w=90,h=Math.max(20,Math.round(90*S.A.h/S.A.w));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  const img=new ImageData(w,h);
+  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
+    const c=colormap(depthAt(D,(x+.5)/w,(y+.5)/h));
+    img.data[i]=c[0];img.data[i+1]=c[1];img.data[i+2]=c[2];img.data[i+3]=255;
+  }
+  cv.getContext('2d').putImageData(img,0,0);
+  S.fit=fitDepth();
+  let lo=1,hi=0;for(let i=0;i<D.data.length;i+=7){const v=D.data[i]/255;if(v<lo)lo=v;if(v>hi)hi=v}
+  const n=metres(hi,S.fit),f=metres(lo,S.fit);
+  $('near').textContent=n?'~'+fmt(n):'near';
+  $('far').textContent=f?'~'+fmt(f):'far';
+  $('depthNote').textContent=!S.depth?'Rough guess. Load Depth AI.':S.fit?'AI depth, metres fitted to the floor.':'AI depth, relative only.';
+}
+function updatePanels(){
+  $('gridInfo').textContent='Grid: '+S.A.cols+' × '+S.A.rows;
+  const now=performance.now();
+  if(!S.live||now-S.lastPanel>600){S.lastPanel=now;updateDepthPanel();updateData();updateMetrics()}
 }
 
 /* ---------- export, import, storage ---------- */
@@ -881,6 +1110,7 @@ function buildData(withImage){
     patterns:A.patterns,
     objects:S.objects.map(o=>({label:o.label,confidence:r(o.score),boxNormalized:o.box.map(r)})),
     distanceEstimates:{cameraHeightM:+$('camH').value,lensViewAngleDeg:+$('fov').value,pose:S.pose,objects:S.objects.map(o=>Object.assign({label:o.label},measureObject(o)||{method:'not available'}))},
+    cuboids:S.boxes,
     image:withImage?S.still.toDataURL('image/jpeg',.88):undefined
   };
 }
@@ -907,6 +1137,8 @@ async function restore(rec){
   S.objects=(rec.objects||[]).filter(o=>Array.isArray(o.box)&&o.box.length===4)
     .map(o=>({label:String(o.label),score:+o.score||0,box:o.box.map(Number)}));
   S.depth=rec.depth||null;S.pose=rec.pose||null;
+  S.boxes=(rec.boxes||[]).filter(b=>b&&Array.isArray(b.corners)&&b.corners.length===8)
+    .map(b=>({width:+b.width,depth:+b.depth,height:+b.height,volume:+b.volume,corners:b.corners.map(q=>[+q[0],+q[1]])}));
   refresh(true);listObjects();
 }
 async function importJSON(file){
@@ -921,7 +1153,7 @@ async function importJSON(file){
       image=c.toDataURL();
       msg('This file has no image, so a mosaic was rebuilt from the cell colors. Edges and shapes are recalculated from the mosaic.');
     }
-    await restore({image,settings:j.settings,pose:j.distanceEstimates&&j.distanceEstimates.pose,objects:(j.objects||[]).map(o=>({label:o.label,score:o.confidence,box:o.boxNormalized}))});
+    await restore({image,settings:j.settings,pose:j.distanceEstimates&&j.distanceEstimates.pose,boxes:j.cuboids,objects:(j.objects||[]).map(o=>({label:o.label,score:o.confidence,box:o.boxNormalized}))});
   }catch(e){msg('Import failed: '+e.message)}
 }
 let dbp=null;const memory=new Map();
@@ -944,7 +1176,7 @@ async function saveScan(){
   if(S.live)capture();
   if(!S.still)return;
   const rec={id:Date.now(),image:S.still.toDataURL('image/jpeg',.88),thumb:grab(S.still,S.still.width,S.still.height,96).toDataURL('image/jpeg',.7),
-    settings:{gridColumns:S.cols,resolution:S.res,edgeThreshold:S.thr},objects:S.objects,depth:S.depth,pose:S.pose};
+    settings:{gridColumns:S.cols,resolution:S.res,edgeThreshold:S.thr},objects:S.objects,depth:S.depth,pose:S.pose,boxes:S.boxes};
   try{await store('readwrite',s=>s.put(rec));msg('Scan saved on this device.')}
   catch(e){memory.set(rec.id,rec);msg('Permanent storage unavailable ('+(e&&e.message)+'). Kept only until the page closes; use EXPORT JSON.')}
   listSaved();
@@ -1114,12 +1346,22 @@ function readSliders(){
   S.cols=+$('grid').value;S.res=+$('res').value;S.thr=+$('thr').value;
   $('gridVal').textContent=S.cols;$('resVal').textContent=S.res+' px';$('thrVal').textContent=S.thr;
 }
-for(const m of MODES){
-  const b=document.createElement('button');b.textContent=(m==='depth'?'depth est.':m==='3d'?'3D view':m).toUpperCase();
-  if(m===S.mode)b.className='on';
-  b.onclick=()=>{S.mode=m;[...$('modes').children].forEach(c=>c.classList.toggle('on',c===b));render()};
-  $('modes').appendChild(b);
+let lastMode='math';
+function setMode(m){
+  if(m!=='3d')lastMode=m;
+  S.mode=m;$('mode').value=m;$('b3d').classList.toggle('on',m==='3d');render();
 }
+for(const [k,v] of Object.entries(MODES))$('mode').add(new Option(v,k));
+$('mode').value=S.mode;
+$('mode').onchange=e=>setMode(e.target.value);
+$('b3d').onclick=()=>setMode(S.mode==='3d'?lastMode:'3d');
+$('bGrid').onclick=()=>{S.showGrid=!S.showGrid;$('bGrid').classList.toggle('on',S.showGrid);render()};
+$('bPng').onclick=()=>{
+  if(!S.A||S.mode==='3d'){msg('Show a picture in a flat view first.');return}
+  render();const a=document.createElement('a');a.href=view.toDataURL('image/png');a.download='scan-'+Date.now()+'.png';a.click();
+};
+$('metrics').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){S.boxes.splice(+b.dataset.del,1);render()}});
+for(const id of ['camH','fov'])$(id).onchange=()=>render();
 for(const id of ['grid','res','thr']){
   $(id).oninput=()=>{readSliders();S.sel=null};
   $(id).onchange=()=>{if(!S.live)refresh(true)};
@@ -1158,7 +1400,7 @@ view.addEventListener('click',e=>{
 });
 window.addEventListener('pagehide',()=>{if(S.stream)stopCamera()});
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
-  if(S.mode==='3d')$('modes').children[0].click();
+  if(S.mode==='3d')setMode(lastMode);
   setTool(b.dataset.m);
 });
 try{const v=+localStorage.getItem('rs-fov');if(v>=30&&v<=120)$('fov').value=v}catch(e){}
