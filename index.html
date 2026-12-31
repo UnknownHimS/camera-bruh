@@ -46,7 +46,7 @@ body.cam #video{width:74px;height:98px;opacity:1;border:1px solid var(--c);borde
 .tr{top:7px;right:7px;border-left:0;border-bottom:0;border-radius:0 10px 0 0}
 .bl{bottom:7px;left:7px;border-right:0;border-top:0;border-radius:0 0 0 10px}
 .br{bottom:7px;right:7px;border-left:0;border-top:0;border-radius:0 0 10px 0}
-#sweep{position:absolute;left:0;right:0;top:0;height:80px;pointer-events:none;background:linear-gradient(#35e6f500,#35e6f524 85%,#aefcff99);opacity:0}
+#sweep{position:absolute;left:0;right:0;top:0;height:36px;pointer-events:none;background:linear-gradient(#35e6f500,#35e6f512 85%,#aefcff55);opacity:0}
 body.fx.scanning #sweep{opacity:1;animation:sweep 3.2s ease-in-out infinite}
 @keyframes sweep{0%{top:-80px}100%{top:100%}}
 body.fx .hud{animation:glow 2.6s ease-in-out infinite}
@@ -104,6 +104,19 @@ th{color:var(--mu);font-weight:400;position:sticky;top:0;background:#06151c}
  #view{max-height:calc(100vh - 150px)}
  #gl{height:calc(100vh - 150px)}
 }
+#bAR{width:100%;margin-bottom:4px;font-weight:700;border-color:var(--c);box-shadow:0 0 14px #35e6f544}
+#arNote{margin:0 2px 8px}
+#ar{position:fixed;inset:0;z-index:50;background:transparent}
+body:has(>#ar:not([hidden]))>:is(header,#busy,main){visibility:hidden}
+#arCv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#arCross{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 8px #000}
+#arCross::after{content:"";position:absolute;left:19px;top:19px;width:4px;height:4px;border-radius:50%;background:#fff}
+#arCross.ok{border-color:#6dffb0;box-shadow:0 0 16px #6dffb0}
+#arTop{position:absolute;left:10px;right:10px;top:36px;padding:8px 12px;text-align:center;background:#02101acc;border:1px solid var(--line);border-radius:12px}
+#arTop b{display:block;color:var(--c);font-size:20px}
+#arBottom{position:absolute;left:10px;right:10px;bottom:34px}
+#arBottom .row button{background:#04141ddd}
+#arAdd{width:100%;min-height:60px;font-size:17px;font-weight:700;background:#063541ee;border-color:var(--c)}
 </style>
 </head>
 <body class="fx">
@@ -132,6 +145,9 @@ th{color:var(--mu);font-weight:400;position:sticky;top:0;background:#06151c}
  <button id="bGrid" class="on"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg>Grid</button>
  <button id="bExport" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Export</button>
 </div>
+<button id="bAR" disabled>AR MEASURE (most accurate)</button>
+<div class="note" id="arNote">Checking AR support...</div>
+<div id="arList"></div>
 <div class="chips"><button data-m="box">CUBOID</button><button data-m="floor">DISTANCE</button><button data-m="span">LENGTH</button><button data-m="tall">HEIGHT</button></div>
 <div class="chips"><button id="bScan" disabled>FULL SCAN</button><button id="bStop" disabled>STOP CAMERA</button></div>
 <div id="mResult"></div>
@@ -148,6 +164,8 @@ th{color:var(--mu);font-weight:400;position:sticky;top:0;background:#06151c}
   <div class="row"><label class="note">Camera height (m)<input id="camH" type="number" value="1.3" min="0.1" max="10" step="0.05"></label>
   <label class="note">Lens view angle (°)<input id="fov" type="number" value="65" min="30" max="120" step="1"></label></div>
   <div class="note" id="tiltInfo">Tilt sensor: waiting.</div>
+  <div class="row"><label class="note">True value of last measurement (cm)<input id="truth" type="number" min="1" placeholder="e.g. 200"></label><button id="bFix">CORRECT</button></div>
+  <div class="note">No AR? Measure a floor distance here, measure the same with a tape, type the real value and press CORRECT. It fixes the camera height.</div>
   <details><summary>Calibrate the lens (more accurate)</summary><div>
    <div class="row"><label class="note">Object width (cm)<input id="calW" type="number" value="21"></label>
    <label class="note">Its distance (cm)<input id="calD" type="number" value="50"></label></div>
@@ -195,6 +213,15 @@ th{color:var(--mu);font-weight:400;position:sticky;top:0;background:#06151c}
  </div></details>
 </section>
 </main>
+<div id="ar" hidden>
+ <canvas id="arCv"></canvas><div id="arCross"></div>
+ <div id="arTop"><b id="arValue">-</b><span id="arHelp">Move the phone slowly.</span></div>
+ <div id="arBottom">
+  <div class="row"><button data-ar="length" class="on">LENGTH</button><button data-ar="height">HEIGHT</button><button data-ar="box">CUBOID</button></div>
+  <div class="row"><button id="arAdd" disabled>+ ADD POINT</button></div>
+  <div class="row"><button id="arUndo">UNDO</button><button id="arExit">EXIT AR</button></div>
+ </div>
+</div>
 
 <script>
 'use strict';
@@ -204,7 +231,7 @@ const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;r
 const work=mk(2,2),wctx=work.getContext('2d',{willReadFrequently:true});
 const tmp=mk(2,2),tctx=tmp.getContext('2d');
 const MODES={math:'Mathematical View',normal:'Normal',grid:'Cell Grid',pixel:'Pixelated',gray:'Grayscale',edges:'Edge Detect',depth:'Depth Estimate','3d':'3D Blocks'};
-const S={mode:'math',showGrid:true,boxes:[],fit:null,lastPanel:0,cols:24,res:480,thr:80,stream:null,still:null,live:false,A:null,
+const S={mode:'math',ar:[],showGrid:true,boxes:[],fit:null,lastPanel:0,cols:24,res:480,thr:80,stream:null,still:null,live:false,A:null,
   objects:[],depth:null,sel:null,frameId:0,timer:0,objModel:null,depthModel:null,lastObj:0,objBusy:false,fps:0,lastT:0,pose:null,tracks:[],prev:null,lastFull:0,keep:null,depthBusy:false};
 const LIN=Float32Array.from({length:256},(_,i)=>{const v=i/255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)});
 const toSRGB=v=>255*(v<=.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-.055);
@@ -255,6 +282,7 @@ async function startCamera(){
   try{
     S.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}}});
     video.srcObject=S.stream;
+    try{await S.stream.getVideoTracks()[0].applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
     await video.play();
     S.live=true;loop();
   }catch(e){
@@ -1094,6 +1122,176 @@ function updatePanels(){
   if(!S.live||now-S.lastPanel>600){S.lastPanel=now;updateDepthPanel();updateData();updateMetrics()}
 }
 
+/* ---------- AR measure: WebXR hit testing (ARCore tracks real 3D positions) ---------- */
+const AR=(()=>{
+  let session=null,gl=null,space,source,tool='length',pts=[],done=[],hits=[],heights=[],hit=null,aim=null,jitter=0,eye=[0,0,0];
+  const sub=(a,b)=>a.map((v,i)=>v-b[i]),len=a=>Math.hypot(...a);
+  const flat=v=>[v[0],0,v[2]];
+  const median=list=>[0,1,2].map(i=>{const a=list.map(q=>q[i]).sort((x,y)=>x-y);return a[a.length>>1]});
+  const NEED={length:2,height:2,box:4};
+  const HELP={length:['Aim at the first point, then add it.','Aim at the second point.'],
+    height:['Aim at the bottom, on the floor.','Now aim at the top of the object.'],
+    box:['Aim at a front bottom corner.','Aim at the other front bottom corner.','Aim at a back bottom corner (depth).','Aim at the top above the first corner.']};
+  const aiming=()=>(tool==='height'&&pts.length===1)||(tool==='box'&&pts.length===3);
+  /* height where the camera ray passes closest to the vertical line through the base */
+  function heightAlong(base,o,d){
+    const w=sub(base,o),k=d[1],den=1-k*k;
+    if(den<.05)return null;
+    const h=(k*(d[0]*w[0]+d[1]*w[1]+d[2]*w[2])-w[1])/den;
+    return h>0?h:null;
+  }
+  function boxFrom(p,h){
+    const base=p[0],edge=flat(sub(p[1],p[0])),width=len(edge);
+    if(width<.02)return null;
+    let side=[edge[2]/width,0,-edge[0]/width];
+    let depth=side[0]*(p[2][0]-p[1][0])+side[2]*(p[2][2]-p[1][2]);
+    if(depth<0){depth=-depth;side=side.map(v=>-v)}
+    const a=base,b=[base[0]+edge[0],base[1],base[2]+edge[2]],go=(q,y)=>[q[0]+side[0]*depth,q[1]+y,q[2]+side[2]*depth];
+    const low=[a,b,go(b,0),go(a,0)];
+    return{type:'box',width,depth,height:h,volume:width*depth*h,corners:low.concat(low.map(q=>[q[0],q[1]+h,q[2]]))};
+  }
+  const describe=m=>m.type==='length'?'Length '+fmt(m.value):m.type==='height'?'Height '+fmt(m.value):
+    'Cuboid '+fmt(m.width)+' × '+fmt(m.depth)+' × '+fmt(m.height)+' ('+m.volume.toFixed(2)+' m³)';
+  function addPoint(){
+    if(aiming()){
+      if(!aim)return;
+      const m=tool==='height'?{type:'height',value:aim,ends:[pts[0],[pts[0][0],pts[0][1]+aim,pts[0][2]]]}:boxFrom(pts,aim);
+      if(m)keep(m);
+      pts=[];
+    }else{
+      if(!hit)return;
+      pts.push(hit);
+      if(tool==='length'&&pts.length===2){keep({type:'length',value:len(sub(pts[1],pts[0])),ends:pts.slice()});pts=[]}
+    }
+    hits=[];heights=[];
+    if(navigator.vibrate)navigator.vibrate(30);
+  }
+  function keep(m){done.push(m);const o=Object.assign({},m);delete o.ends;delete o.corners;o.text=describe(m);S.ar.push(o);list()}
+  function list(){
+    $('arList').innerHTML=S.ar.length?'<div class="panel"><h2>AR Measurements</h2><div class="pad">'+S.ar.map(m=>'<div>'+esc(m.text)+'</div>').join('')+
+      '<div class="row" style="margin-top:8px"><button data-arsave>SAVE LIST</button><button data-arclear>CLEAR</button></div></div></div>':'';
+  }
+  /* draw 3D lines on the flat overlay */
+  function frameDraw(view){
+    const cv=$('arCv'),dpr=Math.min(2,window.devicePixelRatio||1),W=innerWidth,H=innerHeight;
+    if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+    const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+    const P=view.projectionMatrix,V=view.transform.inverse.matrix;
+    const tf=(m,v)=>[0,1,2,3].map(r=>m[r]*v[0]+m[r+4]*v[1]+m[r+8]*v[2]+m[r+12]*v[3]);
+    const clip=p=>tf(P,tf(V,[p[0],p[1],p[2],1]));
+    const screenPt=c=>[(c[0]/c[3]+1)/2*W,(1-c[1]/c[3])/2*H];
+    const line=(a,b,col,label)=>{
+      let A=clip(a),B=clip(b);const near=.05;
+      if(A[3]<near&&B[3]<near)return;
+      const cut=(p,q)=>{const t=(near-p[3])/(q[3]-p[3]);return p.map((v,i)=>v+(q[i]-v)*t)};
+      if(A[3]<near)A=cut(A,B);else if(B[3]<near)B=cut(B,A);
+      const s=screenPt(A),e=screenPt(B);
+      x.strokeStyle=col;x.lineWidth=3;x.beginPath();x.moveTo(...s);x.lineTo(...e);x.stroke();
+      if(label){
+        const px=(s[0]+e[0])/2,py=(s[1]+e[1])/2;x.font='700 15px system-ui';x.textAlign='center';
+        x.lineWidth=4;x.strokeStyle='#000c';x.strokeText(label,px,py);x.fillStyle='#fff';x.fillText(label,px,py);
+      }
+    };
+    const dot3=(p,col)=>{const c=clip(p);if(c[3]<.05)return;x.fillStyle=col;x.beginPath();x.arc(...screenPt(c),6,0,7);x.fill()};
+    const box=(m,col)=>{
+      const c=m.corners,labels={'0-1':fmt(m.width),'1-2':fmt(m.depth),'0-4':fmt(m.height)};
+      for(const [a,b] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]])line(c[a],c[b],col,labels[a+'-'+b]);
+    };
+    done.forEach((m,i)=>m.type==='box'?box(m,BOXCOL[i%BOXCOL.length]):line(m.ends[0],m.ends[1],'#ffd27a',fmt(m.value)));
+    pts.forEach(p=>dot3(p,'#ffd27a'));
+    for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i],'#ffd27a',fmt(len(sub(pts[i],pts[i-1]))));
+    if(aiming()&&aim){
+      if(tool==='height')line(pts[0],[pts[0][0],pts[0][1]+aim,pts[0][2]],'#6dffb0',fmt(aim));
+      else{const m=boxFrom(pts,aim);if(m)box(m,'#6dffb0')}
+    }else if(hit&&pts.length&&!aiming())line(pts[pts.length-1],hit,'#6dffb0',fmt(len(sub(hit,pts[pts.length-1]))));
+  }
+  function onFrame(t,frame){
+    if(!session)return;
+    session.requestAnimationFrame(onFrame);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,session.renderState.baseLayer.framebuffer);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+    const pose=frame.getViewerPose(space);
+    if(!pose){$('arHelp').textContent='Tracking lost. Move slowly over a textured, well lit area.';$('arAdd').disabled=true;return}
+    const view=pose.views[0],m=view.transform.matrix,q=view.transform.position;
+    eye=[q.x,q.y,q.z];
+    const dir=[-m[8],-m[9],-m[10]];
+    /* keep the last readings of the surface under the crosshair and take the median */
+    const found=frame.getHitTestResults(source),hp=found.length&&found[0].getPose(space);
+    if(hp){const v=hp.transform.position;hits.push([v.x,v.y,v.z]);if(hits.length>15)hits.shift()}else hits=[];
+    hit=null;jitter=0;
+    if(hits.length>=10){
+      const mid=median(hits);jitter=Math.max(...hits.slice(-10).map(v=>len(sub(v,mid))));
+      if(jitter<Math.max(.015,.01*len(sub(mid,eye))))hit=mid;
+    }
+    aim=null;
+    let ready,value='-',help=HELP[tool][pts.length];
+    if(aiming()){
+      const h=heightAlong(pts[0],eye,dir);
+      if(h===null){heights=[];help='Aim at the top. Step back if you must point steeply.'}
+      else{heights.push(h);if(heights.length>8)heights.shift();aim=heights.slice().sort((a,b)=>a-b)[heights.length>>1]}
+      ready=!!aim;if(aim)value=fmt(aim)+' high';
+    }else{
+      ready=!!hit;
+      if(!found.length)help='No surface yet. Move the phone slowly side to side.';
+      else if(!hit)help='Hold steady...';
+      if(hit)value=pts.length?fmt(len(sub(hit,pts[pts.length-1]))):fmt(len(sub(hit,eye)))+' away';
+      if(!pts.length&&!hit&&done.length)value=describe(done[done.length-1]);
+    }
+    $('arValue').textContent=value;$('arHelp').textContent=help;
+    $('arAdd').disabled=!ready;$('arCross').classList.toggle('ok',ready);
+    frameDraw(view);
+  }
+  async function start(){
+    msg('');
+    if(S.stream)stopCamera();
+    $('ar').hidden=false;
+    try{
+      session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test','dom-overlay'],domOverlay:{root:$('ar')}});
+      session.addEventListener('end',()=>{session=null;gl=null;$('ar').hidden=true});
+      gl=document.createElement('canvas').getContext('webgl',{xrCompatible:true,alpha:true});
+      session.updateRenderState({baseLayer:new XRWebGLLayer(session,gl)});
+      space=await session.requestReferenceSpace('local');
+      const viewer=await session.requestReferenceSpace('viewer');
+      try{source=await session.requestHitTestSource({space:viewer,entityTypes:['plane','point']})}
+      catch(e){source=await session.requestHitTestSource({space:viewer})}
+      pts=[];done=[];hits=[];heights=[];
+      session.requestAnimationFrame(onFrame);
+    }catch(e){
+      if(session)session.end().catch(()=>{});
+      session=null;$('ar').hidden=true;msg('AR could not start: '+e.message);
+    }
+  }
+  async function check(){
+    let ok=false;
+    try{ok=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar')}catch(e){}
+    $('bAR').disabled=!ok;
+    $('arNote').textContent=ok?'Tracks real 3D points, so no camera height is needed.':
+      'AR is not available here. Use Chrome on an ARCore-supported Android phone with Google Play Services for AR. Otherwise use the tools below and CORRECT them with a tape measure.';
+  }
+  function setTool(t){
+    tool=t;pts=[];hits=[];heights=[];
+    document.querySelectorAll('[data-ar]').forEach(b=>b.classList.toggle('on',b.dataset.ar===t));
+  }
+  function undo(){
+    if(pts.length)pts.pop();else if(done.length){done.pop();S.ar.pop();list()}
+    heights=[];
+  }
+  $('bAR').onclick=start;
+  $('arAdd').onclick=addPoint;
+  $('arUndo').onclick=undo;
+  $('arExit').onclick=()=>{if(session)session.end()};
+  document.querySelectorAll('[data-ar]').forEach(b=>b.onclick=()=>setTool(b.dataset.ar));
+  $('arList').addEventListener('click',e=>{
+    if(e.target.closest('[data-arclear]')){S.ar=[];done=[];list()}
+    if(e.target.closest('[data-arsave]')){
+      const url=URL.createObjectURL(new Blob([JSON.stringify({app:'Reality Scanner',method:'WebXR AR hit test',units:'metres (estimates)',measurements:S.ar},null,1)],{type:'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download='ar-measure-'+Date.now()+'.json';document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),5000);
+    }
+  });
+  return{check,heightAlong,boxFrom};
+})();
+
 /* ---------- export, import, storage ---------- */
 function buildData(withImage){
   const D=currentDepth(),A=S.A,r=v=>+v.toFixed(3);
@@ -1111,6 +1309,7 @@ function buildData(withImage){
     objects:S.objects.map(o=>({label:o.label,confidence:r(o.score),boxNormalized:o.box.map(r)})),
     distanceEstimates:{cameraHeightM:+$('camH').value,lensViewAngleDeg:+$('fov').value,pose:S.pose,objects:S.objects.map(o=>Object.assign({label:o.label},measureObject(o)||{method:'not available'}))},
     cuboids:S.boxes,
+    arMeasurements:S.ar,
     image:withImage?S.still.toDataURL('image/jpeg',.88):undefined
   };
 }
@@ -1404,6 +1603,19 @@ document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
   setTool(b.dataset.m);
 });
 try{const v=+localStorage.getItem('rs-fov');if(v>=30&&v<=120)$('fov').value=v}catch(e){}
+$('bFix').onclick=()=>{
+  const truth=+$('truth').value/100;
+  if(!M.result||M.tool==='cal'){msg('First measure a floor distance, length or height, then correct it.');return}
+  const k=truth/M.result,h=+$('camH').value*k;
+  if(!(truth>0)||h<.1||h>10){msg('That value looks wrong. Check it is in centimetres and that you tapped on the floor.');return}
+  $('camH').value=h.toFixed(2);M.result=truth;
+  S.boxes.forEach(b=>{b.width*=k;b.depth*=k;b.height*=k;b.volume*=k*k*k});
+  try{localStorage.setItem('rs-camh',$('camH').value)}catch(e){}
+  msg('Corrected. Camera height is now '+h.toFixed(2)+' m. Hold the phone at this same height.');
+  render();
+};
+try{const v=+localStorage.getItem('rs-camh');if(v>=.1&&v<=10)$('camH').value=v}catch(e){}
+AR.check();
 readSliders();buttons();listSaved();
 </script>
 </body>
