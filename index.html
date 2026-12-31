@@ -1243,7 +1243,8 @@ const AR=(()=>{
   }
   async function start(){
     msg('');
-    if(S.stream)stopCamera();
+    const hadCamera=!!S.stream;
+    if(hadCamera)stopCamera();
     $('ar').hidden=false;
     try{
       session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test','dom-overlay'],domOverlay:{root:$('ar')}});
@@ -1258,7 +1259,13 @@ const AR=(()=>{
       session.requestAnimationFrame(onFrame);
     }catch(e){
       if(session)session.end().catch(()=>{});
-      session=null;$('ar').hidden=true;msg('AR could not start: '+e.message);
+      session=null;$('ar').hidden=true;
+      if(e.name==='NotSupportedError'){
+        /* Chrome can report AR as available on phones where it cannot start */
+        $('bAR').disabled=true;
+        $('arNote').textContent='AR did not start. Install or update Google Play Services for AR, then reload. If the Play Store says your phone is not compatible, use DISTANCE and CORRECT instead.';
+      }else msg('AR could not start: '+e.message);
+      if(hadCamera)startCamera();
     }
   }
   async function check(){
